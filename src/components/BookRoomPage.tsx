@@ -731,9 +731,9 @@ export const BookRoomPage: React.FC<BookRoomPageProps> = ({
               )}
             </div>
 
-            {/* Single Select Options */}
+            {/* Single Select Options (Column Layout) */}
             <div className="space-y-3 pt-1">
-              <div className="flex flex-wrap gap-2.5">
+              <div className="flex flex-col gap-2">
                 {MEETING_TAGS.map((tag) => {
                   const isSelected = selectedTag === tag;
                   return (
@@ -741,20 +741,26 @@ export const BookRoomPage: React.FC<BookRoomPageProps> = ({
                       key={tag}
                       type="button"
                       onClick={() => handleSelectTag(tag)}
-                      className={`px-3.5 py-2 rounded-xl text-xs font-semibold border transition-all flex items-center gap-2 ${
+                      className={`w-full px-4 py-2.5 rounded-xl text-xs font-semibold border transition-all flex items-center justify-between text-left ${
                         isSelected
-                          ? 'bg-orange-600 border-orange-600 text-white shadow-xs font-bold'
-                          : 'bg-white border-gray-200 text-gray-700 hover:border-orange-300 hover:bg-orange-50/60'
+                          ? 'bg-orange-600 border-orange-600 text-white shadow-xs font-bold ring-2 ring-orange-500/20'
+                          : 'bg-white border-gray-200 text-gray-700 hover:border-orange-300 hover:bg-orange-50/50'
                       }`}
                     >
-                      <span
-                        className={`w-3.5 h-3.5 rounded-full border flex items-center justify-center transition-all ${
-                          isSelected ? 'border-white bg-white' : 'border-gray-300 bg-white'
-                        }`}
-                      >
-                        {isSelected && <span className="w-1.5 h-1.5 rounded-full bg-orange-600" />}
-                      </span>
-                      <span>{tag}</span>
+                      <div className="flex items-center gap-2.5">
+                        <span
+                          className={`w-4 h-4 rounded-full border flex items-center justify-center shrink-0 transition-all ${
+                            isSelected ? 'border-white bg-white' : 'border-gray-300 bg-white'
+                          }`}
+                        >
+                          {isSelected && <span className="w-2 h-2 rounded-full bg-orange-600" />}
+                        </span>
+                        <span className="text-xs font-semibold">{tag}</span>
+                      </div>
+
+                      {isSelected && (
+                        <Check className="w-3.5 h-3.5 stroke-[3] text-white" />
+                      )}
                     </button>
                   );
                 })}
@@ -769,7 +775,6 @@ export const BookRoomPage: React.FC<BookRoomPageProps> = ({
                       {selectedTag}
                     </span>
                   </div>
-                  <span className="text-[11px] text-gray-400">คลิกปุ่มอื่นเพื่อเปลี่ยน</span>
                 </div>
               )}
             </div>
