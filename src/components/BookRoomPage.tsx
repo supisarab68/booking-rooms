@@ -18,7 +18,11 @@ import {
   FileText,
   ArrowLeft,
   CalendarCheck,
-  Share2
+  Share2,
+  Search,
+  ChevronDown,
+  UserPlus,
+  Tag
 } from 'lucide-react';
 import { Room, Booking } from '../types';
 import CalendarPicker, { formatDateISO, formatDisplayDate } from './CalendarPicker';
@@ -137,6 +141,93 @@ const AVAILABLE_ADD_ONS = [
   },
 ];
 
+export interface TeamMember {
+  id: string;
+  name: string;
+  email: string;
+  role: string;
+  department: string;
+  avatar: string;
+}
+
+export const DIRECTORY_USERS: TeamMember[] = [
+  {
+    id: 'u1',
+    name: 'Alex Morgan',
+    email: 'alex.morgan@company.com',
+    role: 'Lead Architect',
+    department: 'Engineering',
+    avatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=120&q=80',
+  },
+  {
+    id: 'u2',
+    name: 'Sarah Chen',
+    email: 'sarah.chen@company.com',
+    role: 'Product Designer',
+    department: 'Design',
+    avatar: 'https://images.unsplash.com/photo-1517841905240-472988babdf9?auto=format&fit=crop&w=120&q=80',
+  },
+  {
+    id: 'u3',
+    name: 'Marcus Vance',
+    email: 'marcus.vance@company.com',
+    role: 'Senior Frontend Dev',
+    department: 'Engineering',
+    avatar: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=120&q=80',
+  },
+  {
+    id: 'u4',
+    name: 'Elena Rostova',
+    email: 'elena.rostova@company.com',
+    role: 'VP Operations',
+    department: 'Management',
+    avatar: 'https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?auto=format&fit=crop&w=120&q=80',
+  },
+  {
+    id: 'u5',
+    name: 'David Kim',
+    email: 'david.kim@company.com',
+    role: 'DevOps Specialist',
+    department: 'Infrastructure',
+    avatar: 'https://images.unsplash.com/photo-1500648767791-00dcc994a43e?auto=format&fit=crop&w=120&q=80',
+  },
+  {
+    id: 'u6',
+    name: 'Priya Patel',
+    email: 'priya.patel@company.com',
+    role: 'Product Manager',
+    department: 'Product',
+    avatar: 'https://images.unsplash.com/photo-1580489944761-15a19d654956?auto=format&fit=crop&w=120&q=80',
+  },
+  {
+    id: 'u7',
+    name: 'Liam Johnson',
+    email: 'liam.j@company.com',
+    role: 'Security Engineer',
+    department: 'Security',
+    avatar: 'https://images.unsplash.com/photo-1472099645785-5658abf4ff4e?auto=format&fit=crop&w=120&q=80',
+  },
+  {
+    id: 'u8',
+    name: 'Somchai Prasert',
+    email: 'somchai.p@company.com',
+    role: 'Regional Director',
+    department: 'Management',
+    avatar: 'https://images.unsplash.com/photo-1519085360753-af0119f7cbe7?auto=format&fit=crop&w=120&q=80',
+  },
+];
+
+export const MEETING_TAGS = [
+  'Sprint Planning',
+  'Client Presentation',
+  'Brainstorming',
+  'Design Critique',
+  '1-on-1 Review',
+  'Budget Alignment',
+  'All-Hands',
+  'Confidential'
+];
+
 export const BookRoomPage: React.FC<BookRoomPageProps> = ({
   rooms,
   selectedRoomId,
@@ -167,7 +258,6 @@ export const BookRoomPage: React.FC<BookRoomPageProps> = ({
   const [startTime, setStartTime] = useState('09:00 AM');
   const [endTime, setEndTime] = useState('10:30 AM');
   const [activeTimeField, setActiveTimeField] = useState<'start' | 'end' | 'auto'>('auto');
-  const [attendeesCount, setAttendeesCount] = useState(4);
   const [isHybrid, setIsHybrid] = useState(true);
   const [selectedAddOns, setSelectedAddOns] = useState<string[]>([
     'video-conf',
@@ -175,12 +265,50 @@ export const BookRoomPage: React.FC<BookRoomPageProps> = ({
   ]);
   const [notes, setNotes] = useState('');
 
-  // Email chip list
-  const [emailInput, setEmailInput] = useState('');
-  const [attendeeEmails, setAttendeeEmails] = useState<string[]>([
-    'sarah.chen@company.com',
-    'marcus.vance@company.com',
-  ]);
+  // Multi-Selector State: Attendees & Participants
+  const [selectedAttendees, setSelectedAttendees] = useState<string[]>(['u1', 'u2', 'u3']);
+  const [searchAttendeeQuery, setSearchAttendeeQuery] = useState('');
+  const [isAttendeeDropdownOpen, setIsAttendeeDropdownOpen] = useState(false);
+  const [selectedTags, setSelectedTags] = useState<string[]>(['Sprint Planning', 'Design Critique']);
+
+  const toggleAttendee = (id: string) => {
+    setSelectedAttendees((prev) =>
+      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
+    );
+  };
+
+  const handleAddNewCustomAttendee = () => {
+    const trimmed = searchAttendeeQuery.trim();
+    if (trimmed && !selectedAttendees.includes(trimmed)) {
+      setSelectedAttendees((prev) => [...prev, trimmed]);
+      setSearchAttendeeQuery('');
+    }
+  };
+
+  const handleAddAllEngineering = () => {
+    const engIds = DIRECTORY_USERS.filter((u) => u.department === 'Engineering').map((u) => u.id);
+    setSelectedAttendees((prev) => Array.from(new Set([...prev, ...engIds])));
+  };
+
+  const handleClearAttendees = () => {
+    setSelectedAttendees([]);
+  };
+
+  const toggleTag = (tag: string) => {
+    setSelectedTags((prev) =>
+      prev.includes(tag) ? prev.filter((t) => t !== tag) : [...prev, tag]
+    );
+  };
+
+  const filteredUsers = DIRECTORY_USERS.filter((user) => {
+    const q = searchAttendeeQuery.toLowerCase();
+    return (
+      user.name.toLowerCase().includes(q) ||
+      user.email.toLowerCase().includes(q) ||
+      user.department.toLowerCase().includes(q) ||
+      user.role.toLowerCase().includes(q)
+    );
+  });
 
   // Submission / confirmation states
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -270,20 +398,6 @@ export const BookRoomPage: React.FC<BookRoomPageProps> = ({
     }
   };
 
-  const handleAddEmail = (e: React.KeyboardEvent | React.MouseEvent) => {
-    if ('key' in e && e.key !== 'Enter') return;
-    e.preventDefault();
-    const trimmed = emailInput.trim();
-    if (trimmed && trimmed.includes('@') && !attendeeEmails.includes(trimmed)) {
-      setAttendeeEmails([...attendeeEmails, trimmed]);
-      setEmailInput('');
-    }
-  };
-
-  const handleRemoveEmail = (emailToRemove: string) => {
-    setAttendeeEmails(attendeeEmails.filter((email) => email !== emailToRemove));
-  };
-
   const toggleAddOn = (id: string) => {
     setSelectedAddOns((prev) =>
       prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
@@ -307,11 +421,14 @@ export const BookRoomPage: React.FC<BookRoomPageProps> = ({
         startTime,
         endTime,
         duration: `${durationInfo.text}${selectedDates.length > 1 ? ` × ${selectedDates.length} วัน` : ''}`,
-        attendeesCount,
-        attendeeEmails,
+        attendeesCount: selectedAttendees.length || 1,
+        attendeeEmails: selectedAttendees.map((id) => {
+          const user = DIRECTORY_USERS.find((u) => u.id === id);
+          return user ? user.email : id;
+        }),
         isHybrid,
         addOns: selectedAddOns,
-        notes: notes.trim(),
+        notes: `${selectedTags.length > 0 ? `[Tags: ${selectedTags.join(', ')}] ` : ''}${notes.trim()}`,
         status: 'confirmed',
         createdAt: 'Just now',
       };
@@ -711,11 +828,261 @@ export const BookRoomPage: React.FC<BookRoomPageProps> = ({
             </div>
           </div>
 
-          {/* Section 2: Equipment & Add-on Services */}
+          {/* Section 2: Multi-Selector (Participants & Meeting Tags) */}
+          <div className="bg-white rounded-2xl border border-gray-200/90 p-6 shadow-xs space-y-6">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div>
+                <h2 className="text-base font-bold text-gray-900 flex items-center gap-2">
+                  <span className="w-6 h-6 rounded-full bg-orange-50 text-orange-600 inline-flex items-center justify-center text-xs font-bold">2</span>
+                  Multi-Selector (Participants & Meeting Tags)
+                </h2>
+                <p className="text-xs text-gray-500 ml-8">
+                  เลือกผู้เข้าร่วมประชุมหลายคน พร้อมแท็กหมวดหมู่การประชุม
+                </p>
+              </div>
+
+              {/* Live Capacity Counter */}
+              <div className="ml-8 sm:ml-0 inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-orange-50/80 border border-orange-200/80 text-xs">
+                <Users className="w-3.5 h-3.5 text-orange-600" />
+                <span className="font-semibold text-gray-700">
+                  เลือกแล้ว: <strong className="text-orange-700">{selectedAttendees.length}</strong> / สูงสุด {selectedRoom.capacity} ที่นั่ง
+                </span>
+                <div className="w-14 h-2 bg-gray-200 rounded-full overflow-hidden">
+                  <div
+                    className={`h-full transition-all duration-300 ${
+                      selectedAttendees.length > selectedRoom.capacity
+                        ? 'bg-rose-500'
+                        : 'bg-orange-500'
+                    }`}
+                    style={{
+                      width: `${Math.min(100, (selectedAttendees.length / selectedRoom.capacity) * 100)}%`,
+                    }}
+                  />
+                </div>
+              </div>
+            </div>
+
+            {/* Part 1: Attendees Multi-Selector */}
+            <div className="space-y-3">
+              <div className="flex items-center justify-between">
+                <label className="block text-xs font-bold text-gray-700 uppercase tracking-wider">
+                  เลือกผู้เข้าร่วม (Multiple Attendees)
+                </label>
+                <div className="flex items-center gap-2 text-xs">
+                  <button
+                    type="button"
+                    onClick={handleAddAllEngineering}
+                    className="text-orange-600 hover:text-orange-700 font-semibold hover:underline"
+                  >
+                    + เพิ่มทีม Dev
+                  </button>
+                  <span className="text-gray-300">|</span>
+                  <button
+                    type="button"
+                    onClick={handleClearAttendees}
+                    className="text-gray-400 hover:text-gray-600 font-medium"
+                  >
+                    ล้างทั้งหมด
+                  </button>
+                </div>
+              </div>
+
+              {/* Multi-Select Search Box & Dropdown */}
+              <div className="relative">
+                <div className="relative flex items-center">
+                  <Search className="w-4 h-4 text-gray-400 absolute left-3 pointer-events-none" />
+                  <input
+                    type="text"
+                    value={searchAttendeeQuery}
+                    onChange={(e) => setSearchAttendeeQuery(e.target.value)}
+                    onFocus={() => setIsAttendeeDropdownOpen(true)}
+                    placeholder="ค้นหาชื่อ, อีเมล หรือแผนก (หรือพิมพ์อีเมลแล้วกด Enter)..."
+                    className="w-full pl-9 pr-10 py-2.5 rounded-xl border border-gray-200 focus:outline-none focus:ring-2 focus:ring-orange-500 text-xs bg-gray-50 focus:bg-white placeholder:text-gray-400 transition-colors"
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault();
+                        handleAddNewCustomAttendee();
+                      }
+                    }}
+                  />
+                  {searchAttendeeQuery ? (
+                    <button
+                      type="button"
+                      onClick={() => setSearchAttendeeQuery('')}
+                      className="absolute right-3 text-gray-400 hover:text-gray-600 p-0.5"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => setIsAttendeeDropdownOpen(!isAttendeeDropdownOpen)}
+                      className="absolute right-3 text-gray-400 hover:text-gray-600 p-0.5"
+                    >
+                      <ChevronDown className="w-3.5 h-3.5" />
+                    </button>
+                  )}
+                </div>
+
+                {/* Dropdown Options */}
+                {isAttendeeDropdownOpen && (
+                  <div className="absolute z-30 left-0 right-0 mt-1.5 bg-white rounded-xl border border-gray-200 shadow-xl max-h-60 overflow-y-auto p-1.5 divide-y divide-gray-50">
+                    <div className="flex items-center justify-between px-2.5 py-1.5 text-[11px] font-semibold text-gray-400">
+                      <span>รายชื่อสมาชิกในองค์กร</span>
+                      <button
+                        type="button"
+                        onClick={() => setIsAttendeeDropdownOpen(false)}
+                        className="text-orange-600 hover:underline"
+                      >
+                        เสร็จสิ้น
+                      </button>
+                    </div>
+                    {filteredUsers.length === 0 ? (
+                      <div className="p-3 text-center text-xs text-gray-500">
+                        ไม่พบรายชื่อตรงกับคำค้นหา
+                        {searchAttendeeQuery.includes('@') && (
+                          <button
+                            type="button"
+                            onClick={handleAddNewCustomAttendee}
+                            className="text-orange-600 font-bold hover:underline block mt-1 mx-auto"
+                          >
+                            + เพิ่ม "{searchAttendeeQuery}" เป็นผู้เข้าร่วมภายนอก
+                          </button>
+                        )}
+                      </div>
+                    ) : (
+                      filteredUsers.map((user) => {
+                        const isSelected = selectedAttendees.includes(user.id);
+                        return (
+                          <div
+                            key={user.id}
+                            onClick={() => toggleAttendee(user.id)}
+                            className={`flex items-center justify-between p-2 rounded-lg cursor-pointer transition-colors ${
+                              isSelected
+                                ? 'bg-orange-50/80 text-gray-900 font-semibold'
+                                : 'hover:bg-gray-50 text-gray-700'
+                            }`}
+                          >
+                            <div className="flex items-center gap-2.5">
+                              <img
+                                src={user.avatar}
+                                alt={user.name}
+                                className="w-7 h-7 rounded-full object-cover ring-1 ring-gray-200"
+                              />
+                              <div>
+                                <div className="text-xs font-bold leading-tight flex items-center gap-1.5">
+                                  {user.name}
+                                  <span className="text-[10px] px-1.5 py-0.2 rounded-full bg-gray-100 text-gray-600 font-normal">
+                                    {user.department}
+                                  </span>
+                                </div>
+                                <div className="text-[11px] text-gray-400 leading-tight">
+                                  {user.email} • {user.role}
+                                </div>
+                              </div>
+                            </div>
+
+                            <div
+                              className={`w-5 h-5 rounded-md border flex items-center justify-center transition-all ${
+                                isSelected
+                                  ? 'bg-orange-600 border-orange-600 text-white'
+                                  : 'border-gray-300 bg-white'
+                              }`}
+                            >
+                              {isSelected && <Check className="w-3.5 h-3.5 stroke-[3]" />}
+                            </div>
+                          </div>
+                        );
+                      })
+                    )}
+                  </div>
+                )}
+              </div>
+
+              {/* Selected Chips List */}
+              <div className="flex flex-wrap gap-1.5 pt-1">
+                {selectedAttendees.map((userId) => {
+                  const user = DIRECTORY_USERS.find((u) => u.id === userId);
+                  const displayName = user ? user.name : userId;
+                  const displayAvatar = user?.avatar;
+
+                  return (
+                    <span
+                      key={userId}
+                      className="inline-flex items-center gap-1.5 pl-1.5 pr-2 py-1 rounded-full text-xs font-medium bg-gray-100 text-gray-800 border border-gray-200/80 hover:bg-orange-50 hover:border-orange-200 transition-colors shadow-2xs group"
+                    >
+                      {displayAvatar ? (
+                        <img
+                          src={displayAvatar}
+                          alt={displayName}
+                          className="w-4 h-4 rounded-full object-cover"
+                        />
+                      ) : (
+                        <div className="w-4 h-4 rounded-full bg-orange-600 text-white text-[10px] flex items-center justify-center font-bold">
+                          {displayName.charAt(0).toUpperCase()}
+                        </div>
+                      )}
+                      <span>{displayName}</span>
+                      <button
+                        type="button"
+                        onClick={() => toggleAttendee(userId)}
+                        className="text-gray-400 group-hover:text-rose-500 hover:scale-110 transition-all ml-0.5"
+                      >
+                        <X className="w-3 h-3" />
+                      </button>
+                    </span>
+                  );
+                })}
+
+                {selectedAttendees.length === 0 && (
+                  <span className="text-xs text-gray-400 italic">
+                    ยังไม่ได้เลือกผู้เข้าร่วม (คลิกช่องค้นหาด้านบนเพื่อเลือก)
+                  </span>
+                )}
+              </div>
+            </div>
+
+            {/* Part 2: Multi-Select Meeting Tags */}
+            <div className="pt-3 border-t border-gray-100 space-y-2">
+              <div className="flex items-center justify-between">
+                <label className="block text-xs font-bold text-gray-700 uppercase tracking-wider flex items-center gap-1.5">
+                  <Tag className="w-3.5 h-3.5 text-orange-600" />
+                  แท็กหมวดหมู่การประชุม (Meeting Tags Multi-Select)
+                </label>
+                <span className="text-[11px] text-gray-400">เลือกได้หลายรายการ</span>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                {MEETING_TAGS.map((tag) => {
+                  const isSelected = selectedTags.includes(tag);
+                  return (
+                    <button
+                      key={tag}
+                      type="button"
+                      onClick={() => toggleTag(tag)}
+                      className={`px-3 py-1.5 rounded-xl text-xs font-semibold border transition-all flex items-center gap-1.5 ${
+                        isSelected
+                          ? 'bg-orange-600 border-orange-600 text-white shadow-xs'
+                          : 'bg-white border-gray-200 text-gray-600 hover:border-orange-300 hover:bg-orange-50/50'
+                      }`}
+                    >
+                      <span>{tag}</span>
+                      {isSelected ? (
+                        <Check className="w-3 h-3 stroke-[3]" />
+                      ) : (
+                        <Plus className="w-3 h-3 text-gray-400" />
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+
+          {/* Section 3: Equipment & Add-on Services */}
           <div className="bg-white rounded-2xl border border-gray-200/90 p-6 shadow-xs space-y-4">
             <div>
               <h2 className="text-base font-bold text-gray-900 flex items-center gap-2">
-                <span className="w-6 h-6 rounded-full bg-orange-50 text-orange-600 inline-flex items-center justify-center text-xs font-bold">2</span>
+                <span className="w-6 h-6 rounded-full bg-orange-50 text-orange-600 inline-flex items-center justify-center text-xs font-bold">3</span>
                 Equipment & Room Add-ons
               </h2>
               <p className="text-xs text-gray-500 ml-8">
@@ -763,11 +1130,11 @@ export const BookRoomPage: React.FC<BookRoomPageProps> = ({
             </div>
           </div>
 
-          {/* Section 3: Special Requests / Facility Notes */}
+          {/* Section 4: Special Requests / Facility Notes */}
           <div className="bg-white rounded-2xl border border-gray-200/90 p-6 shadow-xs space-y-3">
             <div>
               <h2 className="text-base font-bold text-gray-900 flex items-center gap-2">
-                <span className="w-6 h-6 rounded-full bg-orange-50 text-orange-600 inline-flex items-center justify-center text-xs font-bold">3</span>
+                <span className="w-6 h-6 rounded-full bg-orange-50 text-orange-600 inline-flex items-center justify-center text-xs font-bold">4</span>
                 Special Instructions for Facilities (Optional)
               </h2>
               <p className="text-xs text-gray-500 ml-8">
@@ -847,6 +1214,16 @@ export const BookRoomPage: React.FC<BookRoomPageProps> = ({
 
                 <div className="flex items-center justify-between text-gray-600">
                   <span className="flex items-center gap-1.5">
+                    <Users className="w-3.5 h-3.5 text-orange-500" />
+                    Attendees
+                  </span>
+                  <span className="font-bold text-gray-900">
+                    {selectedAttendees.length} Selected
+                  </span>
+                </div>
+
+                <div className="flex items-center justify-between text-gray-600">
+                  <span className="flex items-center gap-1.5">
                     <Calendar className="w-3.5 h-3.5 text-gray-400" />
                     Date
                   </span>
@@ -905,6 +1282,26 @@ export const BookRoomPage: React.FC<BookRoomPageProps> = ({
                   })}
                 </div>
               </div>
+
+              {/* Selected Meeting Tags */}
+              {selectedTags.length > 0 && (
+                <div className="pt-1">
+                  <span className="text-[11px] font-bold text-gray-400 uppercase tracking-wider">
+                    Meeting Tags ({selectedTags.length})
+                  </span>
+                  <div className="flex flex-wrap gap-1.5 mt-2">
+                    {selectedTags.map((tag) => (
+                      <span
+                        key={tag}
+                        className="inline-flex items-center gap-1 text-[10px] font-semibold bg-gray-100 text-gray-700 px-2 py-0.5 rounded border border-gray-200"
+                      >
+                        <Tag className="w-2.5 h-2.5 text-orange-600" />
+                        {tag}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              )}
 
               {/* Instant Book CTA */}
               <div className="pt-2">

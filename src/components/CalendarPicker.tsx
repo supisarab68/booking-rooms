@@ -433,39 +433,6 @@ export const CalendarPicker: React.FC<CalendarPickerProps> = ({
         </div>
       )}
 
-      {/* Quick Presets for Multiple Days */}
-      <div className="flex flex-wrap items-center gap-1.5 pt-3 pb-2">
-        <span className="text-xs text-gray-400 font-medium mr-1">จองด่วน:</span>
-        <button
-          type="button"
-          onClick={() => handleQuickPreset('earliest')}
-          className="text-xs px-2.5 py-1 rounded-lg font-medium bg-gray-100 hover:bg-orange-50 hover:text-orange-600 text-gray-700 transition-colors"
-        >
-          1 วันเร็วสุด
-        </button>
-        <button
-          type="button"
-          onClick={() => handleQuickPreset('3days')}
-          className="text-xs px-2.5 py-1 rounded-lg font-medium bg-gray-100 hover:bg-orange-50 hover:text-orange-600 text-gray-700 transition-colors"
-        >
-          3 วันต่อเนื่อง
-        </button>
-        <button
-          type="button"
-          onClick={() => handleQuickPreset('5days')}
-          className="text-xs px-2.5 py-1 rounded-lg font-medium bg-gray-100 hover:bg-orange-50 hover:text-orange-600 text-gray-700 transition-colors"
-        >
-          5 วันทำการ
-        </button>
-        <button
-          type="button"
-          onClick={() => handleQuickPreset('nextWeek')}
-          className="text-xs px-2.5 py-1 rounded-lg font-medium bg-gray-100 hover:bg-orange-50 hover:text-orange-600 text-gray-700 transition-colors"
-        >
-          สัปดาห์หน้า (จ.-ศ.)
-        </button>
-      </div>
-
       {/* Weekday Column Headers */}
       <div className="grid grid-cols-7 gap-1 text-center text-xs font-bold text-gray-400 uppercase tracking-wider py-2">
         {DAYS_OF_WEEK.map((day, idx) => (
