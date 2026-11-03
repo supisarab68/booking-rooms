@@ -10,6 +10,11 @@ export default defineConfig({
   ],
   server: {
     port: 5173,
+    strictPort: true,
     host: true, // Allows accessing via local IP from other devices (phones, tablets, PCs on same Wi-Fi)
+    watch: {
+      usePolling: true,
+      interval: 100,
+    },
   },
 })

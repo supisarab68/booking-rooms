@@ -119,7 +119,27 @@ const INITIAL_BOOKINGS: Booking[] = [
 ];
 
 export function App() {
-  const [activeTab, setActiveTab] = useState<NavItemKey>('rooms');
+  const [activeTab, setActiveTab] = useState<NavItemKey>(() => {
+    try {
+      const saved = localStorage.getItem('roomreserve_active_tab') as NavItemKey;
+      if (saved && ['rooms', 'schedule', 'my-bookings', 'book-room'].includes(saved)) {
+        return saved;
+      }
+    } catch {
+      // fallback
+    }
+    return 'rooms';
+  });
+
+  const handleTabChange = (tab: NavItemKey) => {
+    setActiveTab(tab);
+    try {
+      localStorage.setItem('roomreserve_active_tab', tab);
+    } catch {
+      // ignore
+    }
+  };
+
   const [selectedRoomId, setSelectedRoomId] = useState<string>('room-1');
   const [bookings, setBookings] = useState<Booking[]>(INITIAL_BOOKINGS);
 
@@ -127,7 +147,7 @@ export function App() {
 
   const handleStartBooking = (roomId: string) => {
     setSelectedRoomId(roomId);
-    setActiveTab('book-room');
+    handleTabChange('book-room');
   };
 
   const handleBookingCreated = (newBooking: Booking) => {
@@ -143,7 +163,7 @@ export function App() {
       {/* Conference Room Navbar */}
       <Navbar
         currentTab={activeTab}
-        onTabChange={(tab) => setActiveTab(tab)}
+        onTabChange={handleTabChange}
         brandName="RoomReserve"
         myBookingsCount={activeBookingsCount}
       />
@@ -153,9 +173,9 @@ export function App() {
         <BookRoomPage
           rooms={SAMPLE_ROOMS}
           selectedRoomId={selectedRoomId}
-          onBackToRooms={() => setActiveTab('rooms')}
+          onBackToRooms={() => handleTabChange('rooms')}
           onBookingSuccess={handleBookingCreated}
-          onViewMyBookings={() => setActiveTab('my-bookings')}
+          onViewMyBookings={() => handleTabChange('my-bookings')}
         />
       ) : (
         <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8">
@@ -183,7 +203,7 @@ export function App() {
                 type="button"
                 onClick={() => {
                   setSelectedRoomId('room-1');
-                  setActiveTab('book-room');
+                  handleTabChange('book-room');
                 }}
                 className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-orange-600 hover:bg-orange-700 text-white font-semibold text-sm shadow-md shadow-orange-600/20 active:scale-95 transition-all"
               >
@@ -362,7 +382,7 @@ export function App() {
                     type="button"
                     onClick={() => {
                       setSelectedRoomId('room-1');
-                      setActiveTab('book-room');
+                      handleTabChange('book-room');
                     }}
                     className="inline-flex items-center gap-1.5 text-xs font-bold text-orange-600 hover:text-orange-700 bg-orange-50 px-3 py-1.5 rounded-lg transition-colors border border-orange-100"
                   >
@@ -382,7 +402,7 @@ export function App() {
                     </p>
                     <button
                       type="button"
-                      onClick={() => setActiveTab('book-room')}
+                      onClick={() => handleTabChange('book-room')}
                       className="px-4 py-2 bg-orange-600 hover:bg-orange-700 text-white rounded-xl text-xs font-bold shadow-sm"
                     >
                       Book a Room Now
