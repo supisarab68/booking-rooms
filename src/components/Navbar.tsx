@@ -7,7 +7,6 @@ import {
   Menu, 
   X, 
   ChevronRight,
-  Sparkles,
   PlusCircle
 } from 'lucide-react';
 import { NavItemKey } from '../types';
@@ -25,7 +24,6 @@ export interface NavbarProps {
   currentTab?: NavItemKey;
   onTabChange?: (key: NavItemKey) => void;
   brandName?: string;
-  badgeText?: string;
   myBookingsCount?: number;
 }
 
@@ -58,7 +56,6 @@ export const Navbar: React.FC<NavbarProps> = ({
   currentTab = 'rooms',
   onTabChange,
   brandName = 'RoomReserve',
-  badgeText = 'Workplace',
   myBookingsCount = 2,
 }) => {
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
@@ -88,17 +85,9 @@ export const Navbar: React.FC<NavbarProps> = ({
                 <Building2 className="w-5 h-5 text-white" />
               </div>
               <div className="flex flex-col">
-                <div className="flex items-center gap-2">
-                  <span className="font-bold text-lg text-gray-900 tracking-tight">
-                    {brandName}
-                  </span>
-                  {badgeText && (
-                    <span className="inline-flex items-center gap-1 px-2 py-0.5 text-[11px] font-medium tracking-wide uppercase rounded-full bg-orange-50 text-orange-700 border border-orange-200/70">
-                      <Sparkles className="w-2.5 h-2.5 text-orange-500" />
-                      {badgeText}
-                    </span>
-                  )}
-                </div>
+                <span className="font-bold text-lg text-gray-900 tracking-tight">
+                  {brandName}
+                </span>
                 <span className="text-[11px] text-gray-500 font-medium -mt-0.5">
                   Conference Room Management
                 </span>
