@@ -1,6 +1,36 @@
 import { Room, Booking } from '../types';
 
 export const LOCAL_STORAGE_KEY_URL = 'roomreserve_google_script_url';
+export const KEY_CACHED_ROOMS = 'roomreserve_cached_rooms';
+export const KEY_CACHED_BOOKINGS = 'roomreserve_cached_bookings';
+
+/**
+ * ดึงข้อมูลห้องจาก Local Cache เพื่อให้หน้าเว็บแสดงผลได้ทันทีใน 0 วินาที
+ */
+export function getCachedRooms(): Room[] {
+  try {
+    const raw = localStorage.getItem(KEY_CACHED_ROOMS);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+    }
+  } catch {}
+  return [];
+}
+
+/**
+ * ดึงข้อมูลการจองจาก Local Cache
+ */
+export function getCachedBookings(): Booking[] {
+  try {
+    const raw = localStorage.getItem(KEY_CACHED_BOOKINGS);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) return parsed;
+    }
+  } catch {}
+  return [];
+}
 
 
 export const getRelativeDateISO = (offsetDays: number): string => {
@@ -127,7 +157,7 @@ export function normalizeRoomRecord(raw: any, index = 0): Room {
       location: 'อาคารสำนักงาน',
       status: 'available',
       amenities: [],
-      image: 'https://images.unsplash.com/photo-1497366216548-37526070297c?auto=format&fit=crop&w=800&q=80',
+      image: '',
       description: '',
     };
   }
@@ -174,15 +204,9 @@ export function normalizeRoomRecord(raw: any, index = 0): Room {
     }
   }
 
-  // 6. Image
-  const fallbackImages = [
-    'https://images.unsplash.com/photo-1497366216548-37526070297c?auto=format&fit=crop&w=800&q=80',
-    'https://images.unsplash.com/photo-1517502884422-41eaead166d4?auto=format&fit=crop&w=800&q=80',
-    'https://images.unsplash.com/photo-1503423571797-2d2bb372094a?auto=format&fit=crop&w=800&q=80',
-    'https://images.unsplash.com/photo-1497215728101-856f4ea42174?auto=format&fit=crop&w=800&q=80'
-  ];
+  // 6. Image (รูปภาพจริงจาก Google Sheets หากไม่มีให้เป็นสตริงว่าง ไม่ใช้รูป Mock)
   const image = String(
-    raw.image || raw.Image || raw.imageUrl || raw.photo || raw['รูปภาพ'] || raw['รูป'] || fallbackImages[index % fallbackImages.length]
+    raw.image || raw.Image || raw.imageUrl || raw.photo || raw['รูปภาพ'] || raw['รูป'] || ''
   ).trim();
 
   // 7. Description
@@ -211,40 +235,53 @@ export function normalizeRoomRecord(raw: any, index = 0): Room {
 }
 
 /**
- * ดึงข้อมูลห้องประชุมทั้งหมดจาก Google Sheets
+ * ดึงข้อมูลห้องประชุมทั้งหมดจาก Google Sheets (พร้อม Timeout 20s และ Auto-Retry)
  */
 export async function fetchRoomsFromSheet(): Promise<Room[]> {
   const url = getGoogleScriptUrl();
   if (!url) {
-    return [];
+    return getCachedRooms();
   }
 
-  try {
-    const separator = url.includes('?') ? '&' : '?';
-    const targetUrl = `${url}${separator}action=getRooms&_t=${Date.now()}`;
+  // รองรับ Cold Start ของ Google Apps Script: พยายามเรียกสูงสุด 2 ครั้ง ด้วย Timeout 20 วินาที
+  for (let attempt = 1; attempt <= 2; attempt++) {
+    try {
+      const separator = url.includes('?') ? '&' : '?';
+      const targetUrl = `${url}${separator}action=getRooms&_t=${Date.now()}`;
 
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 8000);
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 20000);
 
-    const res = await fetch(targetUrl, { signal: controller.signal });
-    clearTimeout(timeoutId);
+      const res = await fetch(targetUrl, { signal: controller.signal });
+      clearTimeout(timeoutId);
 
-    if (res.ok) {
-      const data = await res.json();
-      let rawList: any[] = [];
-      if (Array.isArray(data)) {
-        rawList = data;
-      } else if (data && Array.isArray(data.rooms)) {
-        rawList = data.rooms;
+      if (res.ok) {
+        const data = await res.json();
+        let rawList: any[] = [];
+        if (Array.isArray(data)) {
+          rawList = data;
+        } else if (data && Array.isArray(data.rooms)) {
+          rawList = data.rooms;
+        }
+
+        const normalized = rawList.map((r, i) => normalizeRoomRecord(r, i));
+        if (normalized.length > 0) {
+          try {
+            localStorage.setItem(KEY_CACHED_ROOMS, JSON.stringify(normalized));
+          } catch {}
+        }
+        return normalized;
       }
-
-      return rawList.map((r, i) => normalizeRoomRecord(r, i));
+    } catch (err: any) {
+      console.warn(`Google Sheets Rooms API error (attempt ${attempt}/2):`, err);
+      if (attempt < 2) {
+        await new Promise((resolve) => setTimeout(resolve, 800));
+      }
     }
-  } catch (err) {
-    console.warn('Google Sheets Rooms API error:', err);
   }
 
-  return [];
+  // หากรอบนี้ติดต่อไม่ได้ ให้ใช้ข้อมูลจาก Cache เดิมเพื่อไม่ให้หน้าเว็บว่างเปล่า
+  return getCachedRooms();
 }
 
 /**
@@ -574,42 +611,52 @@ export function normalizeBookingRecord(b: any): Booking {
 }
 
 /**
- * ดึงข้อมูลรายการจองทั้งหมดจาก Google Sheets (พร้อม Fallback)
+ * ดึงข้อมูลรายการจองทั้งหมดจาก Google Sheets (พร้อม Timeout 20s และ Auto-Retry)
  */
 export async function fetchBookingsFromSheet(): Promise<Booking[]> {
   const url = getGoogleScriptUrl();
   if (!url) {
-    return DEFAULT_INITIAL_BOOKINGS;
+    return getCachedBookings();
   }
 
-  try {
-    const separator = url.includes('?') ? '&' : '?';
-    const targetUrl = `${url}${separator}action=getBookings&_t=${Date.now()}`;
+  // พยายามเรียกสูงสุด 2 ครั้ง ด้วย Timeout 20 วินาที
+  for (let attempt = 1; attempt <= 2; attempt++) {
+    try {
+      const separator = url.includes('?') ? '&' : '?';
+      const targetUrl = `${url}${separator}action=getBookings&_t=${Date.now()}`;
 
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 6000);
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 20000);
 
-    const res = await fetch(targetUrl, { signal: controller.signal });
-    clearTimeout(timeoutId);
+      const res = await fetch(targetUrl, { signal: controller.signal });
+      clearTimeout(timeoutId);
 
-    if (res.ok) {
-      const data = await res.json();
-      let rawList: any[] = [];
-      if (Array.isArray(data)) {
-        rawList = data;
-      } else if (data && Array.isArray(data.bookings)) {
-        rawList = data.bookings;
+      if (res.ok) {
+        const data = await res.json();
+        let rawList: any[] = [];
+        if (Array.isArray(data)) {
+          rawList = data;
+        } else if (data && Array.isArray(data.rooms)) {
+          rawList = data.rooms;
+        } else if (data && Array.isArray(data.bookings)) {
+          rawList = data.bookings;
+        }
+
+        const normalized = rawList.map(normalizeBookingRecord);
+        try {
+          localStorage.setItem(KEY_CACHED_BOOKINGS, JSON.stringify(normalized));
+        } catch {}
+        return normalized;
       }
-
-      if (rawList.length > 0) {
-        return rawList.map(normalizeBookingRecord);
+    } catch (err: any) {
+      console.warn(`Google Sheets Bookings API error (attempt ${attempt}/2):`, err);
+      if (attempt < 2) {
+        await new Promise((resolve) => setTimeout(resolve, 800));
       }
     }
-  } catch (err) {
-    console.warn('Google Sheets Bookings API error, falling back to local data:', err);
   }
 
-  return DEFAULT_INITIAL_BOOKINGS;
+  return getCachedBookings();
 }
 
 /**

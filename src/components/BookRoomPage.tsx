@@ -1015,7 +1015,7 @@ export const BookRoomPage: React.FC<BookRoomPageProps> = ({
           </div>
 
           {/* Section 2: Date & Schedule */} 
-          <div id="section-2" className="bg-white rounded-2xl border border-gray-200/90 p-6 shadow-xs space-y-6">
+          <div id="section-2" className="bg-white rounded-2xl border border-gray-200/90 p-4 sm:p-6 shadow-xs space-y-5 sm:space-y-6">
             <div>
               <h2 className="text-base font-bold text-gray-900 flex items-center gap-2">
                 <span className="w-6 h-6 rounded-full bg-orange-50 text-orange-600 inline-flex items-center justify-center text-xs font-bold">2</span>

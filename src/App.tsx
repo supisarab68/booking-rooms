@@ -6,7 +6,9 @@ import AdminPage from './components/AdminPage';
 import { NavItemKey, Room, Booking, AdminRole } from './types';
 import {
   fetchRoomsFromSheet,
-  fetchBookingsFromSheet
+  fetchBookingsFromSheet,
+  getCachedRooms,
+  getCachedBookings
 } from './services/googleSheetsApi';
 import {
   Building2,
@@ -64,18 +66,25 @@ export function App() {
     }
   };
 
-  // State สำหรับห้องประชุมและรายการจอง (เชื่อมต่อกับ Google Sheets)
-  const [rooms, setRooms] = useState<Room[]>([]);
-  const [selectedRoomId, setSelectedRoomId] = useState<string>('');
-  const [bookings, setBookings] = useState<Booking[]>([]);
-  const [isLoading, setIsLoading] = useState<boolean>(true);
+  // State สำหรับห้องประชุมและรายการจอง (ใช้ข้อมูลจาก Cache ก่อนเพื่อให้เปิดเว็บแล้วแสดงทันทีใน 0 วินาที)
+  const [rooms, setRooms] = useState<Room[]>(() => getCachedRooms());
+  const [selectedRoomId, setSelectedRoomId] = useState<string>(() => {
+    const initial = getCachedRooms();
+    return initial.length > 0 ? initial[0].id : '';
+  });
+  const [bookings, setBookings] = useState<Booking[]>(() => getCachedBookings());
+  const [isLoading, setIsLoading] = useState<boolean>(() => getCachedRooms().length === 0);
 
-  // ดึงข้อมูลห้องประชุมและรายการจองจาก Google Sheets Backend
+  // ดึงข้อมูลห้องประชุมและรายการจองจาก Google Sheets Backend (Background Sync พร้อม Auto-Retry)
   useEffect(() => {
     let isMounted = true;
 
     const loadData = async () => {
-      setIsLoading(true);
+      // แสดง spinner เฉพาะกรณีที่ยังไม่มีข้อมูลในแคชเลย
+      if (rooms.length === 0) {
+        setIsLoading(true);
+      }
+
       try {
         const [roomsData, bookingsData] = await Promise.all([
           fetchRoomsFromSheet(),
@@ -83,13 +92,9 @@ export function App() {
         ]);
 
         if (isMounted) {
-          if (Array.isArray(roomsData)) {
+          if (Array.isArray(roomsData) && roomsData.length > 0) {
             setRooms(roomsData);
-            if (roomsData.length > 0) {
-              setSelectedRoomId((prev) => (prev && roomsData.some((r) => r.id === prev) ? prev : roomsData[0].id));
-            } else {
-              setSelectedRoomId('');
-            }
+            setSelectedRoomId((prev) => (prev && roomsData.some((r) => r.id === prev) ? prev : roomsData[0].id));
           }
           if (Array.isArray(bookingsData)) {
             setBookings(bookingsData);
@@ -250,22 +255,26 @@ export function App() {
                       }`}
                     >
                       <div className="relative h-48 w-full overflow-hidden bg-slate-100 flex items-center justify-center">
+                        {/* Placeholder when no image is provided or loading */}
+                        <div className="flex flex-col items-center justify-center text-gray-400 gap-2 p-6 text-center select-none absolute">
+                          <div className="w-14 h-14 rounded-2xl bg-white border border-gray-200/80 shadow-2xs flex items-center justify-center text-gray-400 group-hover:text-orange-500 group-hover:border-orange-200 transition-colors">
+                            <Building2 className="w-7 h-7" />
+                          </div>
+                          <span className="text-xs font-semibold text-gray-600">{room.name}</span>
+                        </div>
+
                         {room.image ? (
                           <img
                             src={room.image}
                             alt={room.name}
-                            className={`w-full h-full object-cover transition-transform duration-300 ${
+                            className={`w-full h-full object-cover relative z-1 transition-transform duration-300 ${
                               isMaintenance ? 'grayscale opacity-75' : 'group-hover:scale-105'
                             }`}
+                            onError={(e) => {
+                              e.currentTarget.style.display = 'none';
+                            }}
                           />
-                        ) : (
-                          <div className="flex flex-col items-center justify-center text-gray-400 gap-2 p-6 text-center select-none">
-                            <div className="w-14 h-14 rounded-2xl bg-white border border-gray-200/80 shadow-2xs flex items-center justify-center text-gray-400 group-hover:text-orange-500 group-hover:border-orange-200 transition-colors">
-                              <Building2 className="w-7 h-7" />
-                            </div>
-                            <span className="text-xs font-semibold text-gray-600">{room.name}</span>
-                          </div>
-                        )}
+                        ) : null}
                         {isMaintenance && (
                           <div className="absolute top-3 left-3 bg-amber-500 text-white text-xs font-bold px-2.5 py-1 rounded-full flex items-center gap-1 shadow-md">
                             <Wrench className="w-3.5 h-3.5" />

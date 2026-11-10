@@ -253,85 +253,41 @@ export const CalendarPicker: React.FC<CalendarPickerProps> = ({
   }
 
   return (
-    <div className="w-full bg-white rounded-2xl border border-gray-200/90 p-5 shadow-xs transition-all">
+    <div className="w-full bg-white rounded-2xl border border-gray-200/90 p-3 sm:p-5 shadow-xs transition-all">
       
       {/* Advance Booking Policy Notice */}
-      <div className="mb-4 p-3 rounded-xl bg-amber-50/80 border border-amber-200/70 flex flex-col sm:flex-row sm:items-center justify-between text-xs text-amber-900 gap-2">
-        <div className="flex items-center gap-2">
-          <Clock className="w-4 h-4 text-amber-600 shrink-0" />
-          <span>
+      <div className="mb-3 sm:mb-4 p-2.5 sm:p-3 rounded-xl bg-amber-50/80 border border-amber-200/70 flex flex-col sm:flex-row sm:items-center justify-between text-xs text-amber-900 gap-1.5 sm:gap-2">
+        <div className="flex items-center gap-1.5 sm:gap-2">
+          <Clock className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-amber-600 shrink-0" />
+          <span className="text-[11px] sm:text-xs">
             <strong>เงื่อนไขการจอง:</strong> ต้องจองล่วงหน้าอย่างน้อย <strong>{minAdvanceDays} วัน</strong>
           </span>
         </div>
-        <span className="text-[11px] font-bold text-orange-700 bg-white/90 px-2.5 py-1 rounded-lg border border-amber-200 self-start sm:self-auto shrink-0">
+        <span className="text-[10px] sm:text-[11px] font-bold text-orange-700 bg-white/90 px-2 sm:px-2.5 py-0.5 sm:py-1 rounded-lg border border-amber-200 self-start sm:self-auto shrink-0">
           จองได้เร็วสุด: {formatDisplayDate(minAllowedDate).split('(')[0]}
         </span>
       </div>
 
-      {/* Mode Switcher & Month Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-gray-100">
-        <div>
+      {/* Header: Month & Year + Controls */}
+      <div className="flex flex-col gap-2.5 sm:gap-3 pb-3 sm:pb-4 border-b border-gray-100">
+        {/* Top Row: Month Name & Prev/Next Arrows */}
+        <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
-            <span className="p-1.5 rounded-lg bg-orange-50 text-orange-600">
+            <span className="p-1.5 rounded-lg bg-orange-50 text-orange-600 shrink-0">
               <CalendarIcon className="w-4 h-4" />
             </span>
-            <span className="font-extrabold text-gray-900 text-base">
+            <span className="font-extrabold text-gray-900 text-sm sm:text-base">
               {MONTH_NAMES[viewMonth]} {viewYear}
             </span>
-            <span className="text-xs px-2 py-0.5 rounded-full bg-orange-100 text-orange-800 font-bold ml-1">
-              
-            </span>
           </div>
-        </div>
 
-        {/* Top Controls: Mode Switch & Month Navigation */}
-        <div className="flex items-center gap-2 self-end sm:self-center flex-wrap">
-          {allowMultiple && (
-            <div className="inline-flex p-0.5 rounded-lg bg-gray-100 border border-gray-200 text-xs font-semibold">
-              <button
-                type="button"
-                onClick={() => {
-                  setMode('single');
-                  setRangeStart(null);
-                  if (activeSelectedDates.length > 1) {
-                    notifyChange([activeSelectedDates[0]]);
-                  }
-                }}
-                className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-md transition-all ${
-                  mode === 'single'
-                    ? 'bg-white text-orange-600 shadow-xs font-bold'
-                    : 'text-gray-600 hover:text-gray-900'
-                }`}
-                title="คลิกเลือกวันเดียว"
-              >
-                <CalendarIcon className="w-3.5 h-3.5" />
-                <span>วันเดียว</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setMode('range');
-                  setRangeStart(null);
-                }}
-                className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-md transition-all ${
-                  mode === 'range'
-                    ? 'bg-white text-orange-600 shadow-xs font-bold'
-                    : 'text-gray-600 hover:text-gray-900'
-                }`}
-                title="คลิกวันเริ่มต้นและวันสิ้นสุดเพื่อเลือกเป็นช่วงวัน"
-              >
-                <CalendarRange className="w-3.5 h-3.5" />
-                <span>ช่วงวัน</span>
-              </button>
-            </div>
-          )}
-
+          {/* Month Navigation Prev / Next */}
           <div className="flex items-center gap-1">
             <button
               type="button"
               onClick={handlePrevMonth}
               aria-label="Previous month"
-              className="p-1.5 rounded-lg border border-gray-200 hover:bg-gray-100 text-gray-600 hover:text-gray-900 transition-colors"
+              className="p-1.5 sm:p-2 rounded-lg border border-gray-200 hover:bg-gray-100 active:bg-gray-200 text-gray-600 hover:text-gray-900 transition-colors touch-manipulation"
             >
               <ChevronLeft className="w-4 h-4" />
             </button>
@@ -339,27 +295,68 @@ export const CalendarPicker: React.FC<CalendarPickerProps> = ({
               type="button"
               onClick={handleNextMonth}
               aria-label="Next month"
-              className="p-1.5 rounded-lg border border-gray-200 hover:bg-gray-100 text-gray-600 hover:text-gray-900 transition-colors"
+              className="p-1.5 sm:p-2 rounded-lg border border-gray-200 hover:bg-gray-100 active:bg-gray-200 text-gray-600 hover:text-gray-900 transition-colors touch-manipulation"
             >
               <ChevronRight className="w-4 h-4" />
             </button>
           </div>
         </div>
+
+        {/* Mode Switcher: Full-width segmented toggle on mobile, compact on desktop */}
+        {allowMultiple && (
+          <div className="grid grid-cols-2 sm:inline-flex sm:w-auto p-0.5 rounded-xl bg-gray-100/90 border border-gray-200/80 text-xs font-semibold">
+            <button
+              type="button"
+              onClick={() => {
+                setMode('single');
+                setRangeStart(null);
+                if (activeSelectedDates.length > 1) {
+                  notifyChange([activeSelectedDates[0]]);
+                }
+              }}
+              className={`inline-flex items-center justify-center gap-1.5 py-1.5 sm:py-1 px-3 rounded-lg transition-all touch-manipulation ${
+                mode === 'single'
+                  ? 'bg-white text-orange-600 shadow-xs font-bold'
+                  : 'text-gray-600 hover:text-gray-900'
+              }`}
+              title="คลิกเลือกวันเดียว"
+            >
+              <CalendarIcon className="w-3.5 h-3.5 shrink-0" />
+              <span>วันเดียว</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setMode('range');
+                setRangeStart(null);
+              }}
+              className={`inline-flex items-center justify-center gap-1.5 py-1.5 sm:py-1 px-3 rounded-lg transition-all touch-manipulation ${
+                mode === 'range'
+                  ? 'bg-white text-orange-600 shadow-xs font-bold'
+                  : 'text-gray-600 hover:text-gray-900'
+              }`}
+              title="คลิกวันเริ่มต้นและวันสิ้นสุดเพื่อเลือกเป็นช่วงวัน"
+            >
+              <CalendarRange className="w-3.5 h-3.5 shrink-0" />
+              <span>ช่วงวัน</span>
+            </button>
+          </div>
+        )}
       </div>
 
       {/* Mode hint if Range mode active */}
       {mode === 'range' && (
-        <div className="mt-2.5 px-3 py-1.5 rounded-lg bg-orange-50/70 border border-orange-200/60 text-xs text-orange-800 flex items-center justify-between">
-          <span>
+        <div className="mt-2.5 px-3 py-1.5 rounded-xl bg-orange-50/70 border border-orange-200/60 text-[11px] sm:text-xs text-orange-800 flex items-center justify-between gap-2">
+          <span className="leading-snug">
             {rangeStart 
-              ? `เลือกวันเริ่มต้นแล้ว (${rangeStart}) → กรุณาคลิกวันสิ้นสุด` 
-              : 'โหมดช่วงวัน: คลิกวันเริ่มต้นที่ต้องการจอง'}
+              ? `เริ่มแล้ว (${rangeStart}) → คลิกวันสิ้นสุด` 
+              : 'โหมดช่วงวัน: คลิกวันเริ่มต้นที่ต้องการ'}
           </span>
           {rangeStart && (
             <button
               type="button"
               onClick={() => setRangeStart(null)}
-              className="text-orange-600 hover:underline text-[11px] font-bold"
+              className="text-orange-600 hover:underline font-bold shrink-0 px-2 py-0.5 rounded bg-white/80 border border-orange-200 touch-manipulation"
             >
               ยกเลิก
             </button>
@@ -368,11 +365,11 @@ export const CalendarPicker: React.FC<CalendarPickerProps> = ({
       )}
 
       {/* Weekday Column Headers */}
-      <div className="grid grid-cols-7 gap-1 text-center text-xs font-bold text-gray-400 uppercase tracking-wider py-2">
+      <div className="grid grid-cols-7 gap-0.5 sm:gap-1 text-center text-[10px] sm:text-xs font-bold text-gray-400 uppercase tracking-wider py-1.5 sm:py-2">
         {DAYS_OF_WEEK.map((day, idx) => (
           <div 
             key={day} 
-            className={`py-1 ${idx === 0 || idx === 6 ? 'text-gray-400' : 'text-gray-600'}`}
+            className={`py-0.5 ${idx === 0 || idx === 6 ? 'text-gray-400' : 'text-gray-600'}`}
           >
             {day}
           </div>
@@ -380,22 +377,22 @@ export const CalendarPicker: React.FC<CalendarPickerProps> = ({
       </div>
 
       {/* Calendar Day Cells Grid */}
-      <div className="grid grid-cols-7 gap-1 text-center">
+      <div className="grid grid-cols-7 gap-0.5 sm:gap-1 text-center">
         {calendarCells.map((cell) => {
-          let btnClass = "relative h-10 w-full rounded-xl text-xs font-semibold flex flex-col items-center justify-center transition-all ";
+          let btnClass = "relative h-9 sm:h-10 w-full rounded-lg sm:rounded-xl text-xs sm:text-sm font-semibold flex flex-col items-center justify-center transition-all select-none touch-manipulation ";
 
           const isRangeStart = rangeStart === cell.dateStr;
 
           if (cell.isSelected || isRangeStart) {
-            btnClass += "bg-orange-600 text-white font-bold shadow-md shadow-orange-600/30 scale-[1.02] z-10";
+            btnClass += "bg-orange-600 text-white font-bold shadow-md shadow-orange-600/30 scale-[1.02] z-10 active:scale-95";
           } else if (cell.isDisabled) {
-            btnClass += "text-gray-300 cursor-not-allowed bg-transparent opacity-60";
+            btnClass += "text-gray-300 cursor-not-allowed bg-transparent opacity-50";
           } else if (!cell.isCurrentMonth) {
-            btnClass += "text-gray-400 hover:bg-gray-100 hover:text-gray-700";
+            btnClass += "text-gray-400 hover:bg-gray-100 hover:text-gray-700 active:bg-gray-100";
           } else if (cell.isToday) {
             btnClass += "text-gray-400 line-through cursor-not-allowed";
           } else {
-            btnClass += "text-gray-800 hover:bg-orange-50 hover:text-orange-700";
+            btnClass += "text-gray-800 hover:bg-orange-50 hover:text-orange-700 active:bg-orange-100";
           }
 
           return (
@@ -407,12 +404,14 @@ export const CalendarPicker: React.FC<CalendarPickerProps> = ({
               className={btnClass}
               title={cell.isDisabled ? `ไม่สามารถจองได้ (ต้องจองล่วงหน้าอย่างน้อย ${minAdvanceDays} วัน)` : cell.dateStr}
             >
-              <span className="leading-none">{cell.dayNum}</span>
+              <span className={`leading-none ${(cell.isSelected || isRangeStart) ? 'pb-1 sm:pb-1.5' : ''}`}>
+                {cell.dayNum}
+              </span>
 
               {/* Check indicator on selected days */}
               {(cell.isSelected || isRangeStart) && (
-                <span className="absolute bottom-1">
-                  <Check className="w-3 h-3 text-white stroke-[3]" />
+                <span className="absolute bottom-0.5 sm:bottom-1">
+                  <Check className="w-2.5 h-2.5 sm:w-3 sm:h-3 text-white stroke-[3]" />
                 </span>
               )}
             </button>
@@ -421,37 +420,37 @@ export const CalendarPicker: React.FC<CalendarPickerProps> = ({
       </div>
 
       {/* Selected Dates Badges List (Tags) */}
-      <div className="pt-3.5 mt-3 border-t border-gray-100">
+      <div className="pt-3 sm:pt-3.5 mt-2.5 sm:mt-3 border-t border-gray-100">
         <div className="flex items-center justify-between mb-2">
-          <span className="text-xs font-bold text-gray-700 uppercase tracking-wider">
+          <span className="text-[11px] sm:text-xs font-bold text-gray-700 uppercase tracking-wider">
             วันที่เลือกไว้ ({activeSelectedDates.length} วัน)
           </span>
           {activeSelectedDates.length > 1 && (
             <button
               type="button"
               onClick={() => notifyChange([activeSelectedDates[0]])}
-              className="text-xs font-semibold text-rose-600 hover:text-rose-700 hover:underline"
+              className="text-[11px] sm:text-xs font-semibold text-rose-600 hover:text-rose-700 hover:underline touch-manipulation"
             >
               เลือกแค่วันแรก
             </button>
           )}
         </div>
 
-        <div className="flex flex-wrap gap-1.5 max-h-24 overflow-y-auto pr-1">
+        <div className="flex flex-wrap gap-1 sm:gap-1.5 max-h-24 overflow-y-auto pr-1">
           {activeSelectedDates.map((dateStr) => {
             const d = new Date(dateStr + 'T00:00:00');
             const display = formatDisplayDate(d);
             return (
               <span
                 key={dateStr}
-                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-orange-50 border border-orange-200/80 text-orange-800 text-xs font-semibold shadow-2xs"
+                className="inline-flex items-center gap-1 sm:gap-1.5 px-2 sm:px-2.5 py-0.5 sm:py-1 rounded-md sm:rounded-lg bg-orange-50 border border-orange-200/80 text-orange-800 text-[11px] sm:text-xs font-semibold shadow-2xs"
               >
                 <span>{display}</span>
                 {activeSelectedDates.length > 1 && (
                   <button
                     type="button"
                     onClick={() => handleRemoveSingleDate(dateStr)}
-                    className="text-orange-400 hover:text-orange-700"
+                    className="p-0.5 text-orange-400 hover:text-orange-700 touch-manipulation"
                     title="ลบวันนี้ออก"
                   >
                     <X className="w-3 h-3" />

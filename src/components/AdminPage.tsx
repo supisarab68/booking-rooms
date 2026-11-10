@@ -472,7 +472,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({
       location: newRoomLocation.trim() || 'Floor 1, Main Wing',
       status: 'available',
       amenities: newRoomAmenities.split(',').map((s) => s.trim()).filter(Boolean),
-      image: newRoomImage || 'https://images.unsplash.com/photo-1497366811353-6870744d04b2?auto=format&fit=crop&w=800&q=80',
+      image: newRoomImage.trim() || '',
       description: 'ห้องประชุมที่ถูกเพิ่มใหม่โดยผู้ดูแลระบบ พร้อมใช้งาน',
     };
 
@@ -1505,18 +1505,23 @@ export const AdminPage: React.FC<AdminPageProps> = ({
                       }`}
                   >
                     <div className="relative h-48 w-full bg-slate-100 overflow-hidden flex items-center justify-center">
+                      {/* Clean placeholder when room has no image */}
+                      <div className="flex flex-col items-center justify-center text-gray-400 gap-1.5 p-4 text-center select-none absolute">
+                        <Building2 className="w-10 h-10 text-gray-300" />
+                        <span className="text-[11px] font-medium text-gray-500">{room.name}</span>
+                      </div>
+
                       {room.image ? (
                         <img
                           src={room.image}
                           alt={room.name}
-                          className={`w-full h-full object-cover transition-transform duration-300 ${isMaintenance ? 'grayscale opacity-75' : ''
+                          className={`w-full h-full object-cover relative z-1 transition-transform duration-300 ${isMaintenance ? 'grayscale opacity-75' : ''
                             }`}
                           onError={(e) => {
                             e.currentTarget.style.display = 'none';
                           }}
                         />
                       ) : null}
-                      <Building2 className="w-10 h-10 text-gray-300 absolute" />
 
                       {/* Status Badge */}
                       <div className="absolute top-3 left-3">
@@ -1935,7 +1940,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({
                   type="url"
                   value={newRoomImage}
                   onChange={(e) => setNewRoomImage(e.target.value)}
-                  placeholder="https://images.unsplash.com/..."
+                  placeholder="https://... (ใส่ URL รูปภาพ หรือเว้นว่างได้)"
                   className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 focus:outline-none focus:ring-2 focus:ring-orange-500"
                 />
               </div>
