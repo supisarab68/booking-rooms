@@ -68,7 +68,7 @@ export interface AdminPageProps {
   onLogout?: () => void;
 }
 
-type AdminSubTab = 'overview' | 'bookings' | 'rooms' | 'backend';
+type AdminSubTab = 'overview' | 'approvals' | 'bookings' | 'rooms' | 'backend';
 
 export const AdminPage: React.FC<AdminPageProps> = ({
   rooms,
@@ -783,6 +783,25 @@ export const AdminPage: React.FC<AdminPageProps> = ({
 
         <button
           type="button"
+          onClick={() => setActiveSubTab('approvals')}
+          className={`relative inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${activeSubTab === 'approvals'
+            ? 'bg-amber-600 text-white shadow-sm shadow-amber-600/30'
+            : pendingBookings.length > 0
+            ? 'bg-amber-50 text-amber-900 border border-amber-300 hover:bg-amber-100'
+            : 'text-gray-600 hover:bg-gray-100 hover:text-gray-900'
+            }`}
+        >
+          <Clock3 className="w-4 h-4" />
+          <span>รอการอนุมัติ (Approvals)</span>
+          {pendingBookings.length > 0 && (
+            <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-rose-500 text-white animate-pulse">
+              {pendingBookings.length}
+            </span>
+          )}
+        </button>
+
+        <button
+          type="button"
           onClick={() => setActiveSubTab('bookings')}
           className={`relative inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${activeSubTab === 'bookings'
             ? 'bg-orange-600 text-white shadow-sm shadow-orange-600/30'
@@ -1085,6 +1104,182 @@ export const AdminPage: React.FC<AdminPageProps> = ({
             </div>
           </div>
 
+        </div>
+      )}
+
+      {/* ======================================================== */}
+      {/* SUB-TAB: ตรวจสอบและอนุมัติการจอง (APPROVALS)             */}
+      {/* ======================================================== */}
+      {activeSubTab === 'approvals' && (
+        <div className="mt-8 space-y-6 animate-in fade-in duration-200">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-4 border-b border-gray-200 gap-3">
+            <div>
+              <div className="flex items-center gap-2">
+                <span className="p-1.5 rounded-lg bg-amber-100 text-amber-700">
+                  <Clock3 className="w-5 h-5" />
+                </span>
+                <h3 className="text-xl font-extrabold text-gray-900 tracking-tight">
+                  คำขอจองห้องประชุมที่รอการอนุมัติ ({pendingBookings.length})
+                </h3>
+              </div>
+              <p className="text-xs text-gray-500 mt-1 ml-9">
+                ตรวจสอบรายละเอียดของผู้ขอจองห้องประชุม แล้วกด <strong>"อนุมัติ"</strong> เพื่อยืนยัน หรือ <strong>"ปฏิเสธ"</strong> เพื่อยกเลิกคำขอ
+              </p>
+            </div>
+
+            {pendingBookings.length > 0 && (
+              <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-amber-50 border border-amber-300 text-amber-900 text-xs font-bold">
+                <span className="w-2 h-2 rounded-full bg-amber-500 animate-ping" />
+                <span>มี {pendingBookings.length} คำขอที่ต้องดำเนินการ</span>
+              </div>
+            )}
+          </div>
+
+          {/* Pending Bookings List */}
+          {pendingBookings.length === 0 ? (
+            <div className="bg-white rounded-3xl border border-gray-200 p-12 text-center shadow-xs">
+              <div className="w-16 h-16 rounded-2xl bg-emerald-50 text-emerald-600 flex items-center justify-center mx-auto mb-4 border border-emerald-100 shadow-2xs">
+                <CheckCircle2 className="w-8 h-8" />
+              </div>
+              <h4 className="font-extrabold text-gray-900 text-lg">ไม่มีรายการค้างรออนุมัติ</h4>
+              <p className="text-xs text-gray-500 mt-1 max-w-sm mx-auto">
+                คำขอจองห้องประชุมทั้งหมดได้รับการตรวจสอบและอนุมัติเรียบร้อยแล้ว เมื่อมีผู้ใช้งานส่งคำขอจองใหม่เข้ามา รายการจะมาปรากฏที่หน้านี้โดยอัตโนมัติ
+              </p>
+              <div className="mt-5">
+                <button
+                  type="button"
+                  onClick={() => setActiveSubTab('bookings')}
+                  className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-orange-50 hover:bg-orange-100 text-orange-700 text-xs font-bold transition-all border border-orange-200 cursor-pointer"
+                >
+                  <BookmarkCheck className="w-4 h-4" />
+                  <span>ดูรายการจองทั้งหมด ({bookings.length})</span>
+                </button>
+              </div>
+            </div>
+          ) : (
+            <div className="space-y-4">
+              {pendingBookings.map((booking) => {
+                const roomObj = rooms.find((r) => r.id === booking.roomId);
+                const roomImage = getBookingRoomImage(booking);
+
+                return (
+                  <div
+                    key={booking.id}
+                    className="bg-white rounded-2xl border-2 border-amber-300 p-5 shadow-sm hover:shadow-md transition-all flex flex-col xl:flex-row xl:items-center justify-between gap-5 relative overflow-hidden"
+                  >
+                    {/* Top Accent Strip */}
+                    <div className="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-amber-400 via-orange-500 to-amber-400" />
+
+                    <div className="flex items-start gap-4 flex-1 min-w-0">
+                      {/* Room Image */}
+                      <div className="w-20 h-20 rounded-2xl bg-orange-50 border border-orange-200 flex items-center justify-center text-orange-600 shrink-0 overflow-hidden relative shadow-2xs">
+                        {roomImage ? (
+                          <img
+                            src={roomImage}
+                            alt={booking.roomName}
+                            className="w-full h-full object-cover"
+                            onError={(e) => {
+                              e.currentTarget.style.display = 'none';
+                            }}
+                          />
+                        ) : null}
+                        <Building2 className="w-8 h-8 text-orange-400 absolute" />
+                      </div>
+
+                      <div className="space-y-2 flex-1 min-w-0">
+                        {/* Title & Badge */}
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="font-extrabold text-gray-900 text-base">
+                            {getBookingDisplayTitle(booking)}
+                          </span>
+                          <span className="inline-flex items-center gap-1 text-[11px] font-bold text-amber-900 bg-amber-100 px-2.5 py-0.5 rounded-full border border-amber-300">
+                            <Clock3 className="w-3.5 h-3.5 text-amber-700 animate-spin" />
+                            รอการอนุมัติ (Pending Approval)
+                          </span>
+                          {booking.meetingPurpose && (
+                            <span className="text-[11px] font-semibold text-orange-800 bg-orange-50 px-2.5 py-0.5 rounded-full border border-orange-200">
+                              {booking.meetingPurpose}
+                            </span>
+                          )}
+                        </div>
+
+                        {/* Booker & Room Info */}
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs text-gray-600 bg-gray-50/70 p-3 rounded-xl border border-gray-100">
+                          <div>
+                            <span className="text-gray-400 font-medium">ผู้ขอจอง:</span>{' '}
+                            <strong className="text-gray-900">{booking.organizer}</strong>
+                          </div>
+                          <div>
+                            <span className="text-gray-400 font-medium">ห้องประชุม:</span>{' '}
+                            <strong className="text-gray-900">{booking.roomName}</strong>{' '}
+                            <span className="text-gray-500">({booking.roomLocation || roomObj?.location || '-'})</span>
+                          </div>
+                          <div>
+                            <span className="text-gray-400 font-medium">วันที่ใช้งาน:</span>{' '}
+                            <strong className="text-orange-700 font-bold">{booking.date}</strong>
+                          </div>
+                          <div>
+                            <span className="text-gray-400 font-medium">ช่วงเวลา:</span>{' '}
+                            <strong className="text-gray-900 font-bold">{booking.startTime} – {booking.endTime}</strong>{' '}
+                            <span className="text-gray-500">({booking.duration})</span>
+                          </div>
+                        </div>
+
+                        {/* Add-ons & Notes */}
+                        {((booking.addOns && booking.addOns.length > 0) || booking.notes) && (
+                          <div className="flex flex-wrap items-center gap-2 pt-1 text-xs">
+                            {booking.addOns && booking.addOns.length > 0 && (
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                <span className="text-gray-400 text-[11px] font-medium">อุปกรณ์:</span>
+                                {booking.addOns.map((item, idx) => (
+                                  <span
+                                    key={idx}
+                                    className="px-2 py-0.5 rounded-md bg-orange-50 text-orange-800 text-[11px] font-medium border border-orange-200/80"
+                                  >
+                                    {item}
+                                  </span>
+                                ))}
+                              </div>
+                            )}
+                            {booking.notes && (
+                              <span className="text-gray-500 text-[11px] italic">
+                                หมายเหตุ: "{booking.notes}"
+                              </span>
+                            )}
+                          </div>
+                        )}
+
+                        <div className="text-[11px] text-gray-400 font-mono">
+                          รหัสอ้างอิง: #{booking.id} • ทำรายการเมื่อ: {booking.createdAt || 'ไม่ระบุ'}
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Approve / Reject Actions */}
+                    <div className="flex flex-col sm:flex-row xl:flex-col gap-2 shrink-0 self-stretch sm:self-end xl:self-center justify-center">
+                      <button
+                        type="button"
+                        onClick={() => handleApproveBooking(booking.id)}
+                        className="inline-flex items-center justify-center gap-2 px-6 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold shadow-md shadow-emerald-600/20 active:scale-95 transition-all cursor-pointer"
+                      >
+                        <Check className="w-4 h-4 stroke-[3]" />
+                        <span>อนุมัติการจอง (Approve)</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => handleRejectBooking(booking.id)}
+                        className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-bold border border-rose-200 active:scale-95 transition-all cursor-pointer"
+                      >
+                        <X className="w-4 h-4" />
+                        <span>ปฏิเสธคำขอ (Reject)</span>
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
         </div>
       )}
 

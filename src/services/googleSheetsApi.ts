@@ -1021,7 +1021,7 @@ function createBooking(b) {
     b.duration || '', 
     addOnsStr, 
     b.notes || '',
-    b.status || 'confirmed', 
+    b.status || 'pending', 
     createdAtStr
   ];
 
@@ -1061,7 +1061,7 @@ function sendAdminNotification(b, bookingId, createdAtStr) {
   var roomName = b.roomName || 'ห้องประชุม';
   var dateStr = b.date || '';
   var timeStr = (b.startTime && b.endTime) ? (b.startTime + ' – ' + b.endTime) : (b.startTime || '');
-  var subject = '🔔 [แจ้งเตือนการจองห้องใหม่] ' + roomName + ' (' + dateStr + ' ' + timeStr + ')';
+  var subject = '🔔 [คำขอจองห้องใหม่ - รอการอนุมัติ] ' + roomName + ' (' + dateStr + ' ' + timeStr + ')';
 
   var organizerName = b.organizer || '-';
   if (b.prefix && b.prefix !== '-') {
@@ -1075,12 +1075,13 @@ function sendAdminNotification(b, bookingId, createdAtStr) {
 
   var html = '<div style="font-family: \'Sarabun\', -apple-system, BlinkMacSystemFont, Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 24px; border: 1px solid #e5e7eb; border-radius: 16px; background-color: #ffffff; color: #1f2937;">'
     + '<div style="background: linear-gradient(135deg, #ea580c, #f97316); padding: 20px; border-radius: 12px; color: #ffffff; text-align: center;">'
-    + '<h2 style="margin: 0; font-size: 20px; font-weight: bold; color: #ffffff;">🔔 มีการจองห้องประชุมใหม่</h2>'
+    + '<h2 style="margin: 0; font-size: 20px; font-weight: bold; color: #ffffff;">🔔 มีคำขอจองห้องประชุมใหม่ (รอการอนุมัติ)</h2>'
     + '<p style="margin: 6px 0 0 0; font-size: 13px; opacity: 0.95; color: #ffedd5;">รหัสการจอง: <strong>#' + bookingId + '</strong></p>'
     + '</div>'
     + '<div style="padding: 24px 4px 16px 4px;">'
     + '<table style="width: 100%; border-collapse: collapse; font-size: 14px;">'
-    + '<tr><td style="padding: 10px 0; border-bottom: 1px solid #f3f4f6; color: #6b7280; width: 140px;">ห้องประชุม:</td><td style="padding: 10px 0; border-bottom: 1px solid #f3f4f6; font-weight: bold; color: #111827;">' + roomName + '</td></tr>'
+    + '<tr><td style="padding: 10px 0; border-bottom: 1px solid #f3f4f6; color: #6b7280; width: 140px;">สถานะ:</td><td style="padding: 10px 0; border-bottom: 1px solid #f3f4f6; font-weight: bold; color: #d97706;">⏳ รอผู้ดูแลระบบอนุมัติ (Pending)</td></tr>'
+    + '<tr><td style="padding: 10px 0; border-bottom: 1px solid #f3f4f6; color: #6b7280;">ห้องประชุม:</td><td style="padding: 10px 0; border-bottom: 1px solid #f3f4f6; font-weight: bold; color: #111827;">' + roomName + '</td></tr>'
     + '<tr><td style="padding: 10px 0; border-bottom: 1px solid #f3f4f6; color: #6b7280;">สถานที่/ชั้น:</td><td style="padding: 10px 0; border-bottom: 1px solid #f3f4f6; color: #374151;">' + (b.roomLocation || '-') + '</td></tr>'
     + '<tr><td style="padding: 10px 0; border-bottom: 1px solid #f3f4f6; color: #6b7280;">วันที่ใช้งาน:</td><td style="padding: 10px 0; border-bottom: 1px solid #f3f4f6; font-weight: bold; color: #ea580c;">' + dateStr + '</td></tr>'
     + '<tr><td style="padding: 10px 0; border-bottom: 1px solid #f3f4f6; color: #6b7280;">ช่วงเวลา:</td><td style="padding: 10px 0; border-bottom: 1px solid #f3f4f6; font-weight: bold; color: #111827;">' + timeStr + (b.duration ? ' (' + b.duration + ')' : '') + '</td></tr>'
@@ -1093,7 +1094,7 @@ function sendAdminNotification(b, bookingId, createdAtStr) {
     + '</table>'
     + '</div>'
     + '<div style="margin-top: 12px; padding: 14px; background-color: #fff7ed; border-radius: 10px; border: 1px solid #ffedd5; text-align: center; font-size: 13px; color: #c2410c;">'
-    + 'ระบบได้บันทึกข้อมูลการจองนี้ลงใน Google Sheets เรียบร้อยแล้ว'
+    + 'กรุณาเข้าสู่ระบบหน้า Admin เพื่อตรวจสอบและกดอนุมัติการจองนี้'
     + '</div>'
     + '</div>';
 
