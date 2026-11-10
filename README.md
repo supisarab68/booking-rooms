@@ -26,6 +26,25 @@ A modern, responsive Conference Room Booking application with an **Orange & Warm
   - Details showing room picture, date/time, hybrid status, attendees count, and reference ID.
   - One-click booking cancellation with real-time navbar counter updates.
 
+- **Google Sheets Cloud Integration (`google-apps-script/Code.gs`)**:
+  - **Serverless & 100% Free**: เชื่อมต่อผ่าน Google Apps Script Web App บนระบบคลาวด์โดยตรง
+  - จัดเก็บข้อมูลห้องประชุม (`Rooms`) และข้อมูลการจอง (`Bookings`) ลงในสเปรดชีต Google Sheets โดยตรง
+  - ซิงค์ข้อมูลสองทาง (Two-Way Sync): จองห้องผ่านหน้าเว็บลงชีต และแก้ไขข้อมูลห้องในชีตขึ้นหน้าเว็บได้ทันที
+  - แผงควบคุม Admin Console พร้อมเครื่องมือทดสอบ API และคู่มือติดตั้งใน 4 ขั้นตอน
+
+---
+
+## 📊 Google Sheets Backend Setup
+
+ดูวิธีติดตั้งอย่างละเอียดได้ที่:
+👉 [คู่มือติดตั้ง Google Sheets Backend](google-apps-script/GOOGLE_SHEET_SETUP.md)
+
+1. สร้าง Google Sheet เปล่าที่ [sheets.google.com](https://sheets.google.com)
+2. ไปที่ **ส่วนขยาย (Extensions)** > **Apps Script**
+3. คัดลอกโค้ดจาก [`google-apps-script/Code.gs`](google-apps-script/Code.gs) ไปวาง แล้วกดบันทึก
+4. กด **Deploy** > **New deployment** > **Web app** (Who has access: **Anyone**)
+5. คัดลอก Web App URL ไปใส่ในหน้า **Admin > ระบบ Google Sheets (Backend)** บนเว็บไซต์
+
 ---
 
 ## 🛠️ Getting Started

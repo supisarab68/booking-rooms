@@ -1,11 +1,13 @@
-export type NavItemKey = 'rooms' | 'schedule' | 'my-bookings' | 'book-room';
+export type NavItemKey = 'rooms' | 'schedule' | 'book-room' | 'admin';
+
+export type AdminRole = 'developer' | 'manager';
 
 export interface Room {
   id: string;
   name: string;
   location: string;
-  capacity: number;
-  status: 'available' | 'occupied';
+  capacity?: number;
+  status: 'available' | 'occupied' | 'maintenance';
   amenities: string[];
   image: string;
   nextAvailable?: string;
@@ -17,19 +19,22 @@ export interface Booking {
   roomId: string;
   roomName: string;
   roomLocation: string;
-  roomImage: string;
-  meetingTitle: string;
+  roomImage?: string;
+  meetingTitle?: string;
+  meetingPurpose?: string;
+  prefix?: string;
   organizer: string;
+  bookerPosition?: string;
   date: string;
   startTime: string;
   endTime: string;
   duration: string;
-  attendeesCount: number;
-  attendeeEmails: string[];
-  isHybrid: boolean;
+  attendeesCount?: number;
+  attendeeEmails?: string[];
+  isHybrid?: boolean;
   addOns: string[];
   notes?: string;
-  status: 'confirmed' | 'cancelled';
+  status: 'confirmed' | 'cancelled' | 'pending';
   createdAt: string;
 }
 

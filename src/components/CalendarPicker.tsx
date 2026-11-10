@@ -6,7 +6,6 @@ import {
   Clock,
   Check,
   X,
-  Layers,
   CalendarRange
 } from 'lucide-react';
 
@@ -189,14 +188,8 @@ export const CalendarPicker: React.FC<CalendarPickerProps> = ({
       return;
     }
 
-    // Default 'multiple' mode: toggle date
-    if (activeSelectedDates.includes(dateStr)) {
-      if (activeSelectedDates.length > 1) {
-        notifyChange(activeSelectedDates.filter((d) => d !== dateStr));
-      }
-    } else {
-      notifyChange([...activeSelectedDates, dateStr]);
-    }
+    // Default single mode: select clicked date
+    notifyChange([dateStr]);
   };
 
   const handleRemoveSingleDate = (dateToRemove: string) => {
@@ -205,46 +198,7 @@ export const CalendarPicker: React.FC<CalendarPickerProps> = ({
     }
   };
 
-  // Quick picks
-  const handleQuickPreset = (type: 'earliest' | '3days' | '5days' | 'nextWeek') => {
-    const dates: string[] = [];
-    const base = new Date(minAllowedDate);
 
-    if (type === 'earliest') {
-      dates.push(formatDateISO(base));
-    } else if (type === '3days') {
-      for (let i = 0; i < 3; i++) {
-        const d = new Date(base);
-        d.setDate(base.getDate() + i);
-        dates.push(formatDateISO(d));
-      }
-    } else if (type === '5days') {
-      for (let i = 0; i < 5; i++) {
-        const d = new Date(base);
-        d.setDate(base.getDate() + i);
-        dates.push(formatDateISO(d));
-      }
-    } else if (type === 'nextWeek') {
-      const nextMon = new Date(today);
-      const daysUntilNextMon = ((1 + 7 - today.getDay()) % 7) || 7;
-      nextMon.setDate(today.getDate() + daysUntilNextMon);
-      for (let i = 0; i < 5; i++) {
-        const d = new Date(nextMon);
-        d.setDate(nextMon.getDate() + i);
-        const iso = formatDateISO(d);
-        if (iso >= effectiveMinDate) {
-          dates.push(iso);
-        }
-      }
-    }
-
-    if (dates.length > 0) {
-      const firstObj = new Date(dates[0] + 'T00:00:00');
-      setViewDate(new Date(firstObj.getFullYear(), firstObj.getMonth(), 1));
-      notifyChange(dates);
-      setRangeStart(null);
-    }
-  };
 
   // Calendar matrix math
   const firstDayOfWeek = new Date(viewYear, viewMonth, 1).getDay();
@@ -280,7 +234,6 @@ export const CalendarPicker: React.FC<CalendarPickerProps> = ({
       isDisabled: dateStr < effectiveMinDate,
       isToday: dateStr === todayStr,
       isSelected: activeSelectedDates.includes(dateStr),
-      hasActivity: [5, 6, 10, 15, 18, 22].includes(dayNum),
     });
   }
 
@@ -307,7 +260,7 @@ export const CalendarPicker: React.FC<CalendarPickerProps> = ({
         <div className="flex items-center gap-2">
           <Clock className="w-4 h-4 text-amber-600 shrink-0" />
           <span>
-            <strong>เงื่อนไขการจอง:</strong> ต้องจองล่วงหน้าอย่างน้อย <strong>{minAdvanceDays} วัน</strong> (วันนี้และวันพรุ่งนี้ปิดการจอง)
+            <strong>เงื่อนไขการจอง:</strong> ต้องจองล่วงหน้าอย่างน้อย <strong>{minAdvanceDays} วัน</strong>
           </span>
         </div>
         <span className="text-[11px] font-bold text-orange-700 bg-white/90 px-2.5 py-1 rounded-lg border border-amber-200 self-start sm:self-auto shrink-0">
@@ -326,12 +279,9 @@ export const CalendarPicker: React.FC<CalendarPickerProps> = ({
               {MONTH_NAMES[viewMonth]} {viewYear}
             </span>
             <span className="text-xs px-2 py-0.5 rounded-full bg-orange-100 text-orange-800 font-bold ml-1">
-              เลือกแล้ว {activeSelectedDates.length} วัน
+              
             </span>
           </div>
-          <p className="text-xs text-gray-500 mt-1">
-            สรุปวันที่: <strong className="text-orange-600 font-semibold">{formatMultipleDatesDisplay(activeSelectedDates)}</strong>
-          </p>
         </div>
 
         {/* Top Controls: Mode Switch & Month Navigation */}
@@ -356,22 +306,6 @@ export const CalendarPicker: React.FC<CalendarPickerProps> = ({
               >
                 <CalendarIcon className="w-3.5 h-3.5" />
                 <span>วันเดียว</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setMode('multiple');
-                  setRangeStart(null);
-                }}
-                className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-md transition-all ${
-                  mode === 'multiple'
-                    ? 'bg-white text-orange-600 shadow-xs font-bold'
-                    : 'text-gray-600 hover:text-gray-900'
-                }`}
-                title="คลิกเพื่อเลือกหรือยกเลิกวันที่ต้องการได้หลายวัน"
-              >
-                <Layers className="w-3.5 h-3.5" />
-                <span>หลายวัน</span>
               </button>
               <button
                 type="button"
@@ -475,15 +409,6 @@ export const CalendarPicker: React.FC<CalendarPickerProps> = ({
             >
               <span className="leading-none">{cell.dayNum}</span>
 
-              {/* Status Dot for Available status */}
-              {cell.isCurrentMonth && !cell.isDisabled && !cell.isSelected && !isRangeStart && (
-                <span className="flex items-center gap-0.5 mt-0.5">
-                  {cell.hasActivity ? (
-                    <span className="w-1 h-1 rounded-full bg-emerald-500" />
-                  ) : null}
-                </span>
-              )}
-
               {/* Check indicator on selected days */}
               {(cell.isSelected || isRangeStart) && (
                 <span className="absolute bottom-1">
@@ -537,26 +462,6 @@ export const CalendarPicker: React.FC<CalendarPickerProps> = ({
           })}
         </div>
       </div>
-
-      {/* Footer Info & Legend */}
-      <div className="pt-3 mt-3 border-t border-gray-100 flex flex-col sm:flex-row items-center justify-between text-[11px] text-gray-500 gap-2">
-        <div className="flex items-center gap-3">
-          <span className="flex items-center gap-1.5">
-            <span className="w-2 h-2 rounded-full bg-orange-600" /> วันที่เลือก
-          </span>
-          <span className="flex items-center gap-1.5">
-            <span className="w-2 h-2 rounded-full bg-emerald-500" /> ห้องว่าง
-          </span>
-          <span className="flex items-center gap-1.5 text-gray-400">
-            <span className="w-2 h-2 rounded-full bg-gray-300" /> ไม่เปิดให้จอง (&lt; {minAdvanceDays} วัน)
-          </span>
-        </div>
-
-        <span className="text-gray-400 font-medium">
-          เวลาทำการ: 08:00 - 18:00
-        </span>
-      </div>
-
     </div>
   );
 };
