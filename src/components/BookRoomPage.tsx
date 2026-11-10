@@ -715,7 +715,7 @@ export const BookRoomPage: React.FC<BookRoomPageProps> = ({
             : ['ต้องการอุปกรณ์มาตรฐาน'])
         : ['ไม่ต้องการอุปกรณ์เสริม'],
       notes: notes.trim(),
-      status: 'confirmed',
+      status: 'pending',
       createdAt: 'Just now',
     };
 
@@ -745,13 +745,13 @@ export const BookRoomPage: React.FC<BookRoomPageProps> = ({
               <CheckCircle2 className="w-9 h-9 text-white" />
             </div>
             <span className="inline-block px-3 py-1 bg-white/20 backdrop-blur-md rounded-full text-xs font-semibold uppercase tracking-wider mb-2">
-              Reservation Confirmed
+              Reservation Submitted (ส่งคำขอจองแล้ว)
             </span>
             <h2 className="text-3xl font-extrabold tracking-tight">
-              Conference Room Booked!
+              ส่งคำขอจองห้องประชุมเรียบร้อยแล้ว
             </h2>
             <p className="text-orange-100 text-sm mt-1">
-              Confirmation and digital room access pass have been issued.
+              คำขอของคุณถูกบันทึกเข้าระบบเรียบร้อยแล้ว อยู่ระหว่างรอผู้ดูแลระบบตรวจสอบและอนุมัติ
             </p>
           </div>
 
@@ -760,15 +760,15 @@ export const BookRoomPage: React.FC<BookRoomPageProps> = ({
             <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-6 border-b border-gray-100 gap-4">
               <div>
                 <span className="text-xs uppercase font-bold text-gray-400 tracking-wider">
-                  Reservation Reference
+                  Reservation Reference (รหัสอ้างอิง)
                 </span>
                 <div className="text-2xl font-black text-orange-600 tracking-mono mt-0.5">
                   {confirmedBooking.id}
                 </div>
               </div>
-              <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-emerald-50 text-emerald-700 text-xs font-semibold border border-emerald-200">
-                <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-                Guaranteed & Reserved
+              <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-amber-50 text-amber-800 text-xs font-bold border border-amber-300">
+                <Clock className="w-3.5 h-3.5 text-amber-600 animate-spin" />
+                <span>รอการอนุมัติ (Pending Approval)</span>
               </div>
             </div>
 

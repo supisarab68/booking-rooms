@@ -145,7 +145,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({
 
   // Bookings filter & search & date sort
   const [searchQuery, setSearchQuery] = useState('');
-  const [statusFilter, setStatusFilter] = useState<'all' | 'upcoming' | 'past' | 'confirmed' | 'cancelled'>('all');
+  const [statusFilter, setStatusFilter] = useState<'all' | 'pending' | 'upcoming' | 'past' | 'confirmed' | 'cancelled'>('all');
   const [dateSortOrder, setDateSortOrder] = useState<'date_desc' | 'date_asc'>('date_desc');
 
   // Dropdown Filter วัน / เดือน / ปี
@@ -419,12 +419,29 @@ export const AdminPage: React.FC<AdminPageProps> = ({
 
   // Status counters
   const totalBookings = bookings.length;
-  const confirmedBookings = bookings.filter((b) => b.status !== 'cancelled');
+  const pendingBookings = bookings.filter((b) => b.status === 'pending');
+  const confirmedBookings = bookings.filter((b) => b.status === 'confirmed');
   const cancelledBookings = bookings.filter((b) => b.status === 'cancelled');
-  const pastBookings = bookings.filter((b) => b.status !== 'cancelled' && isBookingInPast(b.date));
-  const upcomingBookings = bookings.filter((b) => b.status !== 'cancelled' && !isBookingInPast(b.date));
+  const pastBookings = bookings.filter((b) => b.status === 'confirmed' && isBookingInPast(b.date));
+  const upcomingBookings = bookings.filter((b) => b.status === 'confirmed' && !isBookingInPast(b.date));
 
-  // Booking action handlers (ซิงค์ลง Google Sheets ทันที)
+  // Booking action handlers (อนุมัติ / ปฏิเสธ / ยกเลิก ซิงค์ลง Google Sheets ทันที)
+  const handleApproveBooking = async (bookingId: string) => {
+    onUpdateBookings(
+      bookings.map((b) => (b.id === bookingId ? { ...b, status: 'confirmed' } : b))
+    );
+    await updateBookingStatusInSheet(bookingId, 'confirmed');
+  };
+
+  const handleRejectBooking = async (bookingId: string) => {
+    if (window.confirm('คุณต้องการปฏิเสธรายการจองนี้หรือไม่?')) {
+      onUpdateBookings(
+        bookings.map((b) => (b.id === bookingId ? { ...b, status: 'cancelled' } : b))
+      );
+      await updateBookingStatusInSheet(bookingId, 'cancelled');
+    }
+  };
+
   const handleCancelBooking = async (bookingId: string) => {
     if (window.confirm('คุณต้องการยกเลิกรายการจองนี้หรือไม่?')) {
       onUpdateBookings(
@@ -500,12 +517,14 @@ export const AdminPage: React.FC<AdminPageProps> = ({
       let matchesStatus = true;
       if (statusFilter === 'all') {
         matchesStatus = true;
+      } else if (statusFilter === 'pending') {
+        matchesStatus = booking.status === 'pending';
       } else if (statusFilter === 'confirmed') {
-        matchesStatus = booking.status !== 'cancelled';
+        matchesStatus = booking.status === 'confirmed';
       } else if (statusFilter === 'upcoming') {
-        matchesStatus = booking.status !== 'cancelled' && !isPast;
+        matchesStatus = booking.status === 'confirmed' && !isPast;
       } else if (statusFilter === 'past') {
-        matchesStatus = booking.status !== 'cancelled' && isPast;
+        matchesStatus = booking.status === 'confirmed' && isPast;
       } else if (statusFilter === 'cancelled') {
         matchesStatus = booking.status === 'cancelled';
       }
@@ -817,7 +836,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({
         <div className="mt-8 space-y-8 animate-in fade-in duration-200">
 
           {/* Key Stat Cards Grid */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-5 gap-4 sm:gap-5">
             {/* Rooms Stat */}
             <div className="bg-white p-5 rounded-2xl border border-gray-200 shadow-xs flex items-center justify-between">
               <div>
@@ -837,6 +856,38 @@ export const AdminPage: React.FC<AdminPageProps> = ({
               </div>
             </div>
 
+            {/* Pending Approvals Stat (Highlight for Approver) */}
+            <div 
+              onClick={() => { setActiveSubTab('bookings'); setStatusFilter('pending'); }}
+              className={`p-5 rounded-2xl border shadow-xs flex items-center justify-between cursor-pointer transition-all group ${
+                pendingBookings.length > 0
+                  ? 'bg-amber-50/50 border-amber-300 ring-2 ring-amber-400/30 hover:border-amber-500'
+                  : 'bg-white border-gray-200 hover:border-amber-300'
+              }`}
+              title="คลิกเพื่อดูเฉพาะรายการที่รออนุมัติ"
+            >
+              <div>
+                <div className="flex items-center gap-1.5">
+                  <span className="text-xs font-bold text-amber-800 uppercase tracking-wider">
+                    รอการอนุมัติ (Pending)
+                  </span>
+                  {pendingBookings.length > 0 && (
+                    <span className="w-2 h-2 rounded-full bg-amber-500 animate-ping" />
+                  )}
+                </div>
+                <div className="text-3xl font-extrabold text-amber-600 mt-1">
+                  {pendingBookings.length} <span className="text-sm font-normal text-gray-500">รายการ</span>
+                </div>
+                <div className="text-[11px] text-amber-700 font-medium mt-1 flex items-center gap-1">
+                  <Clock3 className="w-3 h-3" />
+                  <span>{pendingBookings.length > 0 ? 'ต้องอนุมัติก่อนใช้งาน' : 'ไม่มีรายการค้างอนุมัติ'}</span>
+                </div>
+              </div>
+              <div className="w-12 h-12 rounded-2xl bg-amber-100 text-amber-700 flex items-center justify-center border border-amber-200 group-hover:scale-105 transition-transform">
+                <Clock3 className="w-6 h-6" />
+              </div>
+            </div>
+
             {/* Total Bookings Stat */}
             <div className="bg-white p-5 rounded-2xl border border-gray-200 shadow-xs flex items-center justify-between">
               <div>
@@ -847,7 +898,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({
                   {totalBookings} <span className="text-sm font-normal text-gray-500">รายการ</span>
                 </div>
                 <div className="text-[11px] text-gray-500 font-medium mt-1">
-                  กำลังจะมาถึง {upcomingBookings.length} • เสร็จสิ้นแล้ว {pastBookings.length}
+                  อนุมัติแล้ว {confirmedBookings.length} • ยกเลิก {cancelledBookings.length}
                 </div>
               </div>
               <div className="w-12 h-12 rounded-2xl bg-blue-50 text-blue-600 flex items-center justify-center border border-blue-100">
@@ -973,6 +1024,11 @@ export const AdminPage: React.FC<AdminPageProps> = ({
                               <XCircle className="w-3 h-3 text-rose-600" />
                               ยกเลิกแล้ว
                             </span>
+                          ) : booking.status === 'pending' ? (
+                            <span className="inline-flex items-center gap-1 text-[10px] font-bold text-amber-800 bg-amber-100 px-2 py-0.5 rounded-full border border-amber-300">
+                              <Clock3 className="w-3 h-3 text-amber-700" />
+                              รอการอนุมัติ
+                            </span>
                           ) : isPast ? (
                             <span className="inline-flex items-center gap-1 text-[10px] font-bold text-slate-700 bg-slate-100 px-2 py-0.5 rounded-full border border-slate-200">
                               <CheckCheck className="w-3 h-3 text-slate-500" />
@@ -981,7 +1037,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({
                           ) : (
                             <span className="inline-flex items-center gap-1 text-[10px] font-bold text-emerald-700 bg-emerald-100 px-2 py-0.5 rounded-full">
                               <CheckCircle2 className="w-3 h-3 text-emerald-600" />
-                              กำลังจะถึง
+                              อนุมัติแล้ว
                             </span>
                           )}
                         </div>
@@ -992,8 +1048,27 @@ export const AdminPage: React.FC<AdminPageProps> = ({
                     </div>
 
                     {/* Actions */}
-                    {booking.status === 'cancelled' && (
-                      <div className="flex items-center gap-2 self-end sm:self-center">
+                    <div className="flex items-center gap-2 self-end sm:self-center">
+                      {booking.status === 'pending' ? (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => handleApproveBooking(booking.id)}
+                            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-2xs transition-all cursor-pointer"
+                          >
+                            <Check className="w-3.5 h-3.5 stroke-[3]" />
+                            <span>อนุมัติ</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleRejectBooking(booking.id)}
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-semibold border border-rose-200 transition-all cursor-pointer"
+                          >
+                            <X className="w-3.5 h-3.5" />
+                            <span>ปฏิเสธ</span>
+                          </button>
+                        </>
+                      ) : booking.status === 'cancelled' ? (
                         <button
                           type="button"
                           onClick={() => handleRestoreBooking(booking.id)}
@@ -1002,8 +1077,8 @@ export const AdminPage: React.FC<AdminPageProps> = ({
                           <RefreshCw className="w-3.5 h-3.5" />
                           <span>คืนสถานะ</span>
                         </button>
-                      </div>
-                    )}
+                      ) : null}
+                    </div>
                   </div>
                 );
               })}
@@ -1058,6 +1133,20 @@ export const AdminPage: React.FC<AdminPageProps> = ({
                     }`}
                 >
                   ทั้งหมด ({totalBookings})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setStatusFilter('pending')}
+                  className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${statusFilter === 'pending'
+                    ? 'bg-amber-500 text-white shadow-xs'
+                    : 'bg-amber-50 text-amber-800 hover:bg-amber-100 border border-amber-200'
+                    }`}
+                >
+                  <Clock3 className="w-3.5 h-3.5" />
+                  <span>รอการอนุมัติ ({pendingBookings.length})</span>
+                  {pendingBookings.length > 0 && (
+                    <span className="w-1.5 h-1.5 rounded-full bg-amber-400 animate-ping" />
+                  )}
                 </button>
                 <button
                   type="button"
@@ -1339,10 +1428,13 @@ export const AdminPage: React.FC<AdminPageProps> = ({
                           return (
                             <div
                               key={booking.id}
-                              className={`bg-white rounded-2xl border p-4 sm:p-5 shadow-xs transition-all flex flex-col lg:flex-row lg:items-center justify-between gap-4 ${isPast
-                                ? 'border-gray-200/70 bg-gray-50/40 hover:border-gray-300'
-                                : 'border-gray-200 hover:border-orange-300 hover:shadow-sm'
-                                }`}
+                              className={`bg-white rounded-2xl border p-4 sm:p-5 shadow-xs transition-all flex flex-col lg:flex-row lg:items-center justify-between gap-4 ${
+                                booking.status === 'pending'
+                                  ? 'border-amber-300 bg-amber-50/20 ring-1 ring-amber-300/40 hover:border-amber-400 hover:shadow-sm'
+                                  : isPast
+                                  ? 'border-gray-200/70 bg-gray-50/40 hover:border-gray-300'
+                                  : 'border-gray-200 hover:border-orange-300 hover:shadow-sm'
+                              }`}
                             >
                               <div className="flex items-start gap-4">
                                 {/* Room Image with Graceful Icon Fallback */}
@@ -1372,6 +1464,11 @@ export const AdminPage: React.FC<AdminPageProps> = ({
                                         <XCircle className="w-3.5 h-3.5 text-rose-600" />
                                         ยกเลิกแล้ว
                                       </span>
+                                    ) : booking.status === 'pending' ? (
+                                      <span className="inline-flex items-center gap-1 text-[11px] font-bold text-amber-800 bg-amber-100 px-2.5 py-0.5 rounded-full border border-amber-300">
+                                        <Clock3 className="w-3.5 h-3.5 text-amber-700 animate-spin" />
+                                        รอการอนุมัติ (Pending)
+                                      </span>
                                     ) : isPast ? (
                                       <span className="inline-flex items-center gap-1 text-[11px] font-bold text-slate-700 bg-slate-100 px-2.5 py-0.5 rounded-full border border-slate-200">
                                         <CheckCheck className="w-3.5 h-3.5 text-slate-500" />
@@ -1380,7 +1477,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({
                                     ) : (
                                       <span className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-700 bg-emerald-100 px-2.5 py-0.5 rounded-full">
                                         <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
-                                        กำลังจะถึง
+                                        อนุมัติแล้ว (Confirmed)
                                       </span>
                                     )}
                                     {booking.meetingPurpose && (
@@ -1414,7 +1511,27 @@ export const AdminPage: React.FC<AdminPageProps> = ({
 
                               {/* Admin Actions */}
                               <div className="flex items-center gap-2 shrink-0 self-end lg:self-center pt-2 lg:pt-0">
-                                {booking.status === 'cancelled' ? (
+                                {booking.status === 'pending' ? (
+                                  <>
+                                    <button
+                                      type="button"
+                                      onClick={() => handleApproveBooking(booking.id)}
+                                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-xs hover:shadow transition-all cursor-pointer active:scale-95"
+                                    >
+                                      <Check className="w-3.5 h-3.5 stroke-[3]" />
+                                      <span>อนุมัติ (Approve)</span>
+                                    </button>
+
+                                    <button
+                                      type="button"
+                                      onClick={() => handleRejectBooking(booking.id)}
+                                      className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-semibold border border-rose-200 transition-all cursor-pointer"
+                                    >
+                                      <X className="w-3.5 h-3.5" />
+                                      <span>ปฏิเสธ (Reject)</span>
+                                    </button>
+                                  </>
+                                ) : booking.status === 'cancelled' ? (
                                   <button
                                     type="button"
                                     onClick={() => handleRestoreBooking(booking.id)}

@@ -736,12 +736,19 @@ export const RoomScheduleCalendar: React.FC<RoomScheduleCalendarProps> = ({
                                   }`}
                                 />
                                 <div>
-                                  <div
-                                    className={`text-[9px] font-bold uppercase tracking-wider leading-none ${
-                                      isSelectedDatePast ? 'text-gray-200' : 'text-orange-100/90'
-                                    }`}
-                                  >
-                                    {isSelectedDatePast ? 'เวลาที่ใช้งาน (สิ้นสุดแล้ว)' : 'เวลาเริ่มต้น - สิ้นสุด'}
+                                  <div className="flex items-center gap-1.5">
+                                    <span
+                                      className={`text-[9px] font-bold uppercase tracking-wider leading-none ${
+                                        isSelectedDatePast ? 'text-gray-200' : 'text-orange-100/90'
+                                      }`}
+                                    >
+                                      {isSelectedDatePast ? 'เวลาที่ใช้งาน (สิ้นสุดแล้ว)' : 'เวลาเริ่มต้น - สิ้นสุด'}
+                                    </span>
+                                    {booking.status === 'pending' && (
+                                      <span className="text-[9px] font-bold px-1.5 py-0.2 rounded-full bg-amber-200 text-amber-950">
+                                        รออนุมัติ
+                                      </span>
+                                    )}
                                   </div>
                                   <div className="text-base sm:text-lg font-black tracking-tight mt-0.5 whitespace-nowrap">
                                     {formatDisplayTime(booking.startTime)} – {formatDisplayTime(booking.endTime)}
