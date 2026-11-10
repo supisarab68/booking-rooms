@@ -390,62 +390,60 @@ export const RoomScheduleCalendar: React.FC<RoomScheduleCalendarProps> = ({
   };
 
   return (
-    <div className="mt-8 space-y-6">
-      {/* Header */}
-      <div className="bg-white rounded-2xl border border-gray-200/80 p-2 shadow-xs">
+    <div className="mt-4 sm:mt-8 space-y-4 sm:space-y-6">
+      {/* Header: Room Dropdown Selector */}
+      <div className="bg-white rounded-2xl border border-gray-200/80 p-3 sm:p-5 shadow-xs">
+        <div className="flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-4">
+          <label
+            htmlFor="room-schedule-dropdown"
+            className="text-xs font-bold text-gray-700 uppercase tracking-wider flex items-center gap-1.5 shrink-0"
+          >
+            <Building2 className="w-4 h-4 text-orange-600" />
+            <span>เลือกห้องประชุม (Select Room):</span>
+          </label>
 
-        {/* Room Dropdown Selector */}
-        <div className="pt-6 space-y-4">
-          <div className="flex flex-col sm:flex-row sm:items-center gap-4">
-            <label
-              htmlFor="room-schedule-dropdown"
-              className="text-xs font-bold text-gray-700 uppercase tracking-wider flex items-center gap-1.5 shrink-0"
+          <div className="relative flex-1 max-w-md">
+            <select
+              id="room-schedule-dropdown"
+              value={selectedRoomId}
+              onChange={(e) => setSelectedRoomId(e.target.value)}
+              className="w-full appearance-none bg-orange-50/50 hover:bg-orange-50 border border-orange-200 text-gray-900 font-semibold text-sm rounded-xl py-2.5 pl-3.5 pr-10 focus:outline-hidden focus:ring-2 focus:ring-orange-500 focus:border-orange-500 transition-all cursor-pointer shadow-xs"
             >
-              <Building2 className="w-4 h-4 text-orange-600" />
-              <span>เลือกห้องประชุม (Select Room):</span>
-            </label>
-
-            <div className="relative flex-1 max-w-md">
-              <select
-                id="room-schedule-dropdown"
-                value={selectedRoomId}
-                onChange={(e) => setSelectedRoomId(e.target.value)}
-                className="w-full appearance-none bg-orange-50/50 hover:bg-orange-50 border border-orange-200 text-gray-900 font-semibold text-sm rounded-xl py-2.5 pl-3.5 pr-10 focus:outline-hidden focus:ring-2 focus:ring-orange-500 focus:border-orange-500 transition-all cursor-pointer shadow-xs"
-              >
-                <option value="all">
-                  ทุกห้องประชุม (All Conference Rooms)
+              <option value="all">
+                ทุกห้องประชุม (All Conference Rooms)
+              </option>
+              {rooms.map((room) => (
+                <option key={room.id} value={room.id}>
+                  {room.name} — {room.location}
                 </option>
-                {rooms.map((room) => (
-                  <option key={room.id} value={room.id}>
-                    {room.name} — {room.location}
-                  </option>
-                ))}
-              </select>
-              <div className="pointer-events-none absolute inset-y-0 right-0 flex items-center px-3 text-orange-600">
-                <ChevronRight className="w-4 h-4 rotate-90" />
-              </div>
+              ))}
+            </select>
+            <div className="pointer-events-none absolute inset-y-0 right-0 flex items-center px-3 text-orange-600">
+              <ChevronRight className="w-4 h-4 rotate-90" />
             </div>
           </div>
         </div>
       </div>
 
       {/* MONTH CALENDAR VIEW */}
-      <div className="bg-white rounded-2xl border border-gray-200/80 p-6 shadow-xs">
+      <div className="bg-white rounded-2xl border border-gray-200/80 p-3 sm:p-6 shadow-xs">
         {/* Month Header Navigation */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6 pb-4 border-b border-gray-100">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4 mb-4 sm:mb-6 pb-3 sm:pb-4 border-b border-gray-100">
           <div className="flex items-center gap-2">
-            <Calendar className="w-5 h-5 text-orange-600" />
-            <h3 className="font-bold text-gray-900 text-lg">
+            <Calendar className="w-5 h-5 text-orange-600 shrink-0" />
+            <h3 className="font-bold text-gray-900 text-base sm:text-lg">
               {calendarMonth.toLocaleDateString('en-US', { month: 'long', year: 'numeric' })}
-              {selectedRoom ? ` — ${selectedRoom.name}` : ' — ทุกห้องประชุม'}
+              <span className="hidden sm:inline">
+                {selectedRoom ? ` — ${selectedRoom.name}` : ' — ทุกห้องประชุม'}
+              </span>
             </h3>
           </div>
 
-          <div className="flex items-center gap-1.5">
+          <div className="flex items-center gap-1.5 self-end sm:self-center">
             <button
               type="button"
               onClick={handlePrevMonth}
-              className="p-2 rounded-xl bg-gray-100 hover:bg-gray-200 text-gray-700 transition-colors cursor-pointer"
+              className="p-1.5 sm:p-2 rounded-xl bg-gray-100 hover:bg-gray-200 text-gray-700 transition-colors cursor-pointer touch-manipulation"
               title="เดือนก่อนหน้า"
             >
               <ChevronLeft className="w-4 h-4" />
@@ -453,14 +451,14 @@ export const RoomScheduleCalendar: React.FC<RoomScheduleCalendarProps> = ({
             <button
               type="button"
               onClick={handleToday}
-              className="px-3 py-1.5 rounded-xl bg-orange-50 hover:bg-orange-100 text-orange-700 text-xs font-bold transition-colors border border-orange-200 cursor-pointer"
+              className="px-2.5 sm:px-3 py-1 sm:py-1.5 rounded-xl bg-orange-50 hover:bg-orange-100 text-orange-700 text-xs font-bold transition-colors border border-orange-200 cursor-pointer touch-manipulation"
             >
-              วันนี้ (Today)
+              วันนี้
             </button>
             <button
               type="button"
               onClick={handleNextMonth}
-              className="p-2 rounded-xl bg-gray-100 hover:bg-gray-200 text-gray-700 transition-colors cursor-pointer"
+              className="p-1.5 sm:p-2 rounded-xl bg-gray-100 hover:bg-gray-200 text-gray-700 transition-colors cursor-pointer touch-manipulation"
               title="เดือนถัดไป"
             >
               <ChevronRight className="w-4 h-4" />
@@ -469,18 +467,25 @@ export const RoomScheduleCalendar: React.FC<RoomScheduleCalendarProps> = ({
         </div>
 
         {/* Weekday Labels */}
-        <div className="grid grid-cols-7 gap-2 mb-2 text-center text-xs font-bold text-gray-400">
-          {['อา. (Sun)', 'จ. (Mon)', 'อ. (Tue)', 'พ. (Wed)', 'พฤ. (Thu)', 'ศ. (Fri)', 'ส. (Sat)'].map(
-            (dayLabel, i) => (
-              <div key={i} className="py-1">
-                {dayLabel}
-              </div>
-            )
-          )}
+        <div className="grid grid-cols-7 gap-1 sm:gap-2 mb-2 text-center text-[11px] sm:text-xs font-bold text-gray-400">
+          {[
+            { th: 'อา.', en: 'Sun' },
+            { th: 'จ.', en: 'Mon' },
+            { th: 'อ.', en: 'Tue' },
+            { th: 'พ.', en: 'Wed' },
+            { th: 'พฤ.', en: 'Thu' },
+            { th: 'ศ.', en: 'Fri' },
+            { th: 'ส.', en: 'Sat' },
+          ].map((day, i) => (
+            <div key={i} className="py-1">
+              <span>{day.th}</span>
+              <span className="hidden sm:inline text-gray-400 font-normal ml-0.5">({day.en})</span>
+            </div>
+          ))}
         </div>
 
         {/* Month Calendar Grid */}
-        <div className="grid grid-cols-7 gap-2">
+        <div className="grid grid-cols-7 gap-1 sm:gap-2">
           {monthDays.map((item, idx) => {
             const d = item.date;
             const dISO = formatDateISO(d);
@@ -495,7 +500,7 @@ export const RoomScheduleCalendar: React.FC<RoomScheduleCalendarProps> = ({
                 key={idx}
                 onClick={() => handleDateClick(d)}
                 title="คลิกเพื่อสไลด์เปิดดูรายละเอียดตารางการจอง"
-                className={`min-h-[96px] p-2 rounded-xl border cursor-pointer transition-all flex flex-col justify-between group active:scale-[0.98] ${
+                className={`min-h-[52px] sm:min-h-[96px] p-1 sm:p-2 rounded-xl border cursor-pointer transition-all flex flex-col justify-between group active:scale-[0.98] select-none touch-manipulation ${
                   !item.isCurrentMonth
                     ? 'bg-gray-50/50 border-gray-100 text-gray-300'
                     : isSelected
@@ -513,7 +518,7 @@ export const RoomScheduleCalendar: React.FC<RoomScheduleCalendarProps> = ({
                       isSelected
                         ? 'text-orange-700 font-extrabold'
                         : isToday
-                        ? 'text-amber-700 bg-amber-100 px-1.5 py-0.5 rounded-full'
+                        ? 'text-amber-700 bg-amber-100 px-1 sm:px-1.5 py-0.2 sm:py-0.5 rounded-full'
                         : isPast
                         ? 'text-gray-400'
                         : item.isCurrentMonth
@@ -526,7 +531,7 @@ export const RoomScheduleCalendar: React.FC<RoomScheduleCalendarProps> = ({
 
                   {dayBookings.length > 0 && (
                     <span
-                      className={`text-[10px] font-bold px-1.5 py-0.2 rounded-full border ${
+                      className={`text-[9px] sm:text-[10px] font-bold px-1 sm:px-1.5 py-0.2 rounded-full border leading-tight ${
                         isPast
                           ? 'bg-gray-100 text-gray-600 border-gray-200'
                           : 'bg-orange-100 text-orange-700 border-orange-200/60'
@@ -537,8 +542,29 @@ export const RoomScheduleCalendar: React.FC<RoomScheduleCalendarProps> = ({
                   )}
                 </div>
 
-                {/* Booking pills inside date cell */}
-                <div className="space-y-1 mt-1">
+                {/* Mobile Dot Indicators (Shown only on small screens < sm) */}
+                {dayBookings.length > 0 && (
+                  <div className="flex sm:hidden items-center justify-center gap-0.5 mt-0.5">
+                    {dayBookings.slice(0, 3).map((_, i) => (
+                      <span
+                        key={i}
+                        className={`w-1.5 h-1.5 rounded-full ${
+                          isSelected
+                            ? 'bg-orange-600'
+                            : isPast
+                            ? 'bg-gray-300'
+                            : 'bg-orange-500'
+                        }`}
+                      />
+                    ))}
+                    {dayBookings.length > 3 && (
+                      <span className="text-[8px] font-bold text-orange-600 leading-none">+</span>
+                    )}
+                  </div>
+                )}
+
+                {/* Desktop Booking Pills (Hidden on mobile, shown on sm+) */}
+                <div className="hidden sm:block space-y-1 mt-1">
                   {dayBookings.slice(0, 2).map((b) => (
                     <div
                       key={b.id}
@@ -564,10 +590,10 @@ export const RoomScheduleCalendar: React.FC<RoomScheduleCalendarProps> = ({
         </div>
 
         {/* INFO (Below Calendar) */}
-        <div className="mt-4 p-3 bg-gray-50 rounded-xl border border-gray-200/60 flex items-center justify-between text-xs text-gray-500">
-          <span className="flex items-center gap-1.5">
-            <Info className="w-4 h-4 text-orange-600" />
-            คลิกที่วันใดก็ได้บนปฏิทินเพื่อสไลด์เปิดดูรายละเอียดตารางการจองและช่วงเวลาของวันนั้น
+        <div className="mt-3 sm:mt-4 p-2.5 sm:p-3 bg-gray-50 rounded-xl border border-gray-200/60 flex items-center justify-between text-[11px] sm:text-xs text-gray-500">
+          <span className="flex items-center gap-1.5 leading-snug">
+            <Info className="w-3.5 h-3.5 text-orange-600 shrink-0" />
+            คลิกที่วันใดก็ได้บนปฏิทินเพื่อเปิดดูรายละเอียดตารางการจองของวันนั้น
           </span>
         </div>
 

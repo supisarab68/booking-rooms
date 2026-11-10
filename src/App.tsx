@@ -203,19 +203,19 @@ export function App() {
           onLogout={handleAdminLogout}
         />
       ) : (
-        <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8">
+        <main className="flex-1 max-w-7xl w-full mx-auto px-3 sm:px-6 lg:px-8 py-4 sm:py-8">
 
           {/* Section Header */}
-          <div className="flex flex-col md:flex-row md:items-center md:justify-between pb-6 border-b border-gray-200/80 gap-4">
+          <div className="flex flex-col md:flex-row md:items-center md:justify-between pb-4 sm:pb-6 border-b border-gray-200/80 gap-3 sm:gap-4">
             <div>
               <div className="inline-flex items-center gap-2 px-2.5 py-1 rounded-md bg-orange-50 text-orange-700 text-xs font-semibold uppercase tracking-wider mb-2 border border-orange-100">
                 Conference Room Booking Portal
               </div>
-              <h1 className="text-3xl font-extrabold text-gray-900 tracking-tight">
+              <h1 className="text-2xl sm:text-3xl font-extrabold text-gray-900 tracking-tight">
                 {activeTab === 'rooms' && 'รายการสถานที่และห้องประชุม'}
                 {activeTab === 'schedule' && 'ตารางการใช้งานห้องประชุม'}
               </h1>
-              <p className="text-gray-500 text-sm mt-1">
+              <p className="text-gray-500 text-xs sm:text-sm mt-1">
                 {activeTab === 'schedule' && 'ตารางเวลาการใช้งานตามข้อมูลจริง'}
               </p>
             </div>     
