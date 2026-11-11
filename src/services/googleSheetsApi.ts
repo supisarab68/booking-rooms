@@ -430,6 +430,64 @@ export function parseTimeToMinutes(timeStr?: string | null): number {
 }
 
 /**
+ * คืนค่าสตริงวันเวลาปัจจุบันในรูปแบบที่เก็บในฐานข้อมูล (YYYY-MM-DD HH:mm:ss)
+ */
+export function getCurrentSubmissionTimestamp(): string {
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, '0');
+  const d = String(now.getDate()).padStart(2, '0');
+  const h = String(now.getHours()).padStart(2, '0');
+  const min = String(now.getMinutes()).padStart(2, '0');
+  const s = String(now.getSeconds()).padStart(2, '0');
+  return `${y}-${m}-${d} ${h}:${min}:${s}`;
+}
+
+/**
+ * จัดรูปแบบวันเวลาที่กดทำรายการให้อ่านง่ายในรูปแบบภาษาไทย
+ * เช่น "11 พ.ย. 2569 เวลา 21:52 น."
+ */
+export function formatCreatedAtThai(createdAtStr?: string | null): string {
+  if (!createdAtStr) return 'ไม่ระบุเวลา';
+  const str = String(createdAtStr).trim();
+  if (!str) return 'ไม่ระบุเวลา';
+  if (str === 'Just now' || str.toLowerCase() === 'just now') return 'เมื่อสักครู่';
+
+  const thaiMonths = [
+    'ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.',
+    'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.'
+  ];
+
+  // กรณี 1: Date string แบบ 'YYYY-MM-DD HH:mm:ss' หรือ 'YYYY-MM-DDTHH:mm:ss'
+  const match = str.match(/(\d{4})[-/](\d{1,2})[-/](\d{1,2})(?:[T\s](\d{1,2}):(\d{2})(?::(\d{2}))?)?/);
+  if (match) {
+    const rawYear = parseInt(match[1], 10);
+    const yearBe = rawYear > 2400 ? rawYear : rawYear + 543;
+    const mIndex = parseInt(match[2], 10) - 1;
+    const day = parseInt(match[3], 10);
+    const month = thaiMonths[mIndex] || match[2];
+    const h = match[4] ? match[4].padStart(2, '0') : '00';
+    const min = match[5] ? match[5].padStart(2, '0') : '00';
+    return `${day} ${month} ${yearBe} เวลา ${h}:${min} น.`;
+  }
+
+  // กรณี 2: มาตรฐาน Date object string
+  try {
+    const d = new Date(str);
+    if (!isNaN(d.getTime())) {
+      const day = d.getDate();
+      const month = thaiMonths[d.getMonth()];
+      const year = d.getFullYear() + 543;
+      const hours = String(d.getHours()).padStart(2, '0');
+      const mins = String(d.getMinutes()).padStart(2, '0');
+      return `${day} ${month} ${year} เวลา ${hours}:${mins} น.`;
+    }
+  } catch {}
+
+  return str;
+}
+
+/**
  * แปลงสตริงวันที่ของการจองเป็น timestamp เพื่อการจัดเรียงลำดับ (Sorting)
  */
 export function parseBookingDateToTimestamp(dateStr?: string | null): number {
@@ -607,6 +665,7 @@ export function normalizeBookingRecord(b: any): Booking {
     date: normalizeDateString(b.date),
     startTime: normalizeTimeString(b.startTime),
     endTime: normalizeTimeString(b.endTime),
+    createdAt: b.createdAt ? String(b.createdAt).trim() : '',
   };
 }
 
@@ -1003,7 +1062,9 @@ function createBooking(b) {
   const sheet = getOrCreateSheet(SHEET_NAMES.BOOKINGS, BOOKING_HEADERS, []);
   const newId = b.id || ('RES-' + Math.floor(10000 + Math.random() * 90000));
   const addOnsStr = Array.isArray(b.addOns) ? b.addOns.join(', ') : String(b.addOns || '');
-  const createdAtStr = b.createdAt || Utilities.formatDate(new Date(), Session.getScriptTimeZone(), "yyyy-MM-dd HH:mm:ss");
+  const createdAtStr = (b.createdAt && b.createdAt !== 'Just now') 
+    ? b.createdAt 
+    : Utilities.formatDate(new Date(), Session.getScriptTimeZone(), "yyyy-MM-dd HH:mm:ss");
   const cleanMeetingTitle = String(b.meetingTitle || b.roomName || 'การจองห้องประชุม').replace(/\s*Reservation\b/gi, '').trim();
   
   const rowData = [

@@ -31,7 +31,7 @@ import {
 } from 'lucide-react';
 import { Room, Booking } from '../types';
 import CalendarPicker, { formatDateISO, formatDisplayDate } from './CalendarPicker';
-import { saveBookingToSheet, parseTimeToMinutes, normalizeTimeString } from '../services/googleSheetsApi';
+import { saveBookingToSheet, parseTimeToMinutes, normalizeTimeString, getCurrentSubmissionTimestamp, formatCreatedAtThai } from '../services/googleSheetsApi';
 
 interface BookRoomPageProps {
   rooms: Room[];
@@ -716,7 +716,7 @@ export const BookRoomPage: React.FC<BookRoomPageProps> = ({
         : ['ไม่ต้องการอุปกรณ์เสริม'],
       notes: notes.trim(),
       status: 'pending',
-      createdAt: 'Just now',
+      createdAt: getCurrentSubmissionTimestamp(),
     };
 
     try {
@@ -765,8 +765,15 @@ export const BookRoomPage: React.FC<BookRoomPageProps> = ({
                 <div className="text-2xl font-black text-orange-600 tracking-mono mt-0.5">
                   {confirmedBooking.id}
                 </div>
+                <div className="mt-1 text-xs text-gray-600 flex items-center gap-1.5 font-medium">
+                  <Clock className="w-3.5 h-3.5 text-orange-600 shrink-0" />
+                  <span>กดจองสถานที่เมื่อ:</span>
+                  <span className="font-bold text-gray-900 bg-orange-50/80 px-2 py-0.5 rounded-md border border-orange-200">
+                    {formatCreatedAtThai(confirmedBooking.createdAt)}
+                  </span>
+                </div>
               </div>
-              <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-amber-50 text-amber-800 text-xs font-bold border border-amber-300">
+              <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-amber-50 text-amber-800 text-xs font-bold border border-amber-300 self-start sm:self-auto">
                 <Clock className="w-3.5 h-3.5 text-amber-600 animate-spin" />
                 <span>รอการอนุมัติ (Pending Approval)</span>
               </div>
@@ -1779,6 +1786,16 @@ export const BookRoomPage: React.FC<BookRoomPageProps> = ({
                 </span>
                 <span className="font-bold text-gray-900">
                   {meetingTitle.trim() || selectedTag || 'การจองห้อง'}
+                </span>
+              </div>
+
+              <div className="flex items-center justify-between pb-2.5 border-b border-orange-100/70">
+                <span className="text-gray-500 font-medium flex items-center gap-1.5">
+                  <Clock className="w-4 h-4 text-orange-600" />
+                  เวลาส่งคำขอจอง
+                </span>
+                <span className="font-semibold text-gray-800 bg-white px-2 py-0.5 rounded border border-orange-200">
+                  {formatCreatedAtThai(new Date().toISOString())}
                 </span>
               </div>
 

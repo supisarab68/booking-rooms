@@ -24,6 +24,7 @@ import {
   AlertCircle,
   Timer
 } from 'lucide-react';
+import { formatCreatedAtThai } from '../services/googleSheetsApi';
 
 export interface RoomScheduleCalendarProps {
   rooms: Room[];
@@ -777,6 +778,12 @@ export const RoomScheduleCalendar: React.FC<RoomScheduleCalendarProps> = ({
                                   <span className="text-xs text-gray-500 font-medium">
                                     ({booking.roomLocation})
                                   </span>
+                                </div>
+                                <div className="text-xs text-gray-500 mt-0.5 flex flex-wrap items-center gap-1.5">
+                                  <span>ผู้จอง: <strong className="text-gray-700 font-medium">{booking.organizer}</strong></span>
+                                  {booking.createdAt && (
+                                    <span className="text-[11px] text-gray-400">• ทำรายการ: {formatCreatedAtThai(booking.createdAt)}</span>
+                                  )}
                                 </div>
                               </div>
                             </div>

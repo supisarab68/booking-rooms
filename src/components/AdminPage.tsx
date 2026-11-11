@@ -52,7 +52,8 @@ import {
   parseTimeToMinutes,
   parseBookingDateToTimestamp,
   isBookingOnDateISO,
-  extractBookingDateParts
+  extractBookingDateParts,
+  formatCreatedAtThai
 } from '../services/googleSheetsApi';
 
 export interface AdminPageProps {
@@ -1061,7 +1062,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({
                           )}
                         </div>
                         <p className="text-xs text-gray-500 mt-0.5">
-                          {booking.roomName} • {booking.date} ({booking.startTime} - {booking.endTime})
+                          {booking.roomName} • {booking.date} ({booking.startTime} - {booking.endTime}) • <span className="text-amber-800 font-medium">กดจองเมื่อ: {formatCreatedAtThai(booking.createdAt)}</span>
                         </p>
                       </div>
                     </div>
@@ -1204,7 +1205,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({
                         </div>
 
                         {/* Booker & Room Info */}
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs text-gray-600 bg-gray-50/70 p-3 rounded-xl border border-gray-100">
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs text-gray-600 bg-gray-50/70 p-3.5 rounded-xl border border-gray-100">
                           <div>
                             <span className="text-gray-400 font-medium">ผู้ขอจอง:</span>{' '}
                             <strong className="text-gray-900">{booking.organizer}</strong>
@@ -1222,6 +1223,20 @@ export const AdminPage: React.FC<AdminPageProps> = ({
                             <span className="text-gray-400 font-medium">ช่วงเวลา:</span>{' '}
                             <strong className="text-gray-900 font-bold">{booking.startTime} – {booking.endTime}</strong>{' '}
                             <span className="text-gray-500">({booking.duration})</span>
+                          </div>
+
+                          {/* เวลาที่กดทำรายการจองเข้ามา */}
+                          <div className="sm:col-span-2 pt-2 border-t border-gray-200/70 flex flex-wrap items-center justify-between gap-2">
+                            <div className="flex items-center gap-1.5 text-xs text-amber-900 font-semibold bg-amber-50 px-2.5 py-1 rounded-lg border border-amber-200">
+                              <Clock className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+                              <span>กดจองสถานที่เมื่อ:</span>
+                              <strong className="text-gray-900 font-bold">
+                                {formatCreatedAtThai(booking.createdAt)}
+                              </strong>
+                            </div>
+                            <span className="text-[11px] text-gray-400 font-mono">
+                              รหัสอ้างอิง: #{booking.id}
+                            </span>
                           </div>
                         </div>
 
@@ -1248,10 +1263,6 @@ export const AdminPage: React.FC<AdminPageProps> = ({
                             )}
                           </div>
                         )}
-
-                        <div className="text-[11px] text-gray-400 font-mono">
-                          รหัสอ้างอิง: #{booking.id} • ทำรายการเมื่อ: {booking.createdAt || 'ไม่ระบุ'}
-                        </div>
                       </div>
                     </div>
 
@@ -1691,11 +1702,15 @@ export const AdminPage: React.FC<AdminPageProps> = ({
                                     <span>ผู้จอง: <strong className="text-gray-800 font-medium">{booking.organizer}</strong></span>
                                   </div>
 
-                                  {/* Time & Ref */}
+                                  {/* Time & Ref & CreatedAt */}
                                   <div className="flex flex-wrap items-center gap-2 pt-0.5 text-xs">
                                     <span className="inline-flex items-center gap-1.5 font-bold text-gray-800 bg-gray-100 px-2.5 py-1 rounded-lg">
                                       <Clock className="w-3.5 h-3.5 text-orange-600" />
                                       <span>{booking.startTime} – {booking.endTime}</span>
+                                    </span>
+                                    <span className="inline-flex items-center gap-1 text-[11px] text-gray-600 bg-orange-50/70 border border-orange-200/80 px-2.5 py-1 rounded-lg">
+                                      <Clock3 className="w-3 h-3 text-orange-600 shrink-0" />
+                                      <span>กดจองเมื่อ: <strong className="text-gray-900 font-semibold">{formatCreatedAtThai(booking.createdAt)}</strong></span>
                                     </span>
                                     <span className="text-[11px] text-gray-400 font-mono">
                                       #{booking.id}
