@@ -65,7 +65,7 @@ export const NAV_ITEMS: NavItem[] = [
 export const Navbar: React.FC<NavbarProps> = ({
   currentTab = 'rooms',
   onTabChange,
-  brandName = 'RoomReserve',
+  brandName = 'ระบบจองสถานที่',
   onAdminClick,
   isAdminAuthenticated = false,
   adminRole = 'manager',
@@ -187,9 +187,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                   <span className="font-bold text-lg text-gray-900 tracking-tight">
                     {brandName}
                   </span>
-                  <span className="text-[11px] text-gray-500 font-medium -mt-0.5">
-                    Conference Room Management
-                  </span>
+                  
                 </div>
               </a>
 

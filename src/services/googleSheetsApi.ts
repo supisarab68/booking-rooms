@@ -19,6 +19,15 @@ export function getCachedRooms(): Room[] {
 }
 
 /**
+ * บันทึกข้อมูลห้องลง Local Cache
+ */
+export function setCachedRooms(rooms: Room[]): void {
+  try {
+    localStorage.setItem(KEY_CACHED_ROOMS, JSON.stringify(rooms));
+  } catch {}
+}
+
+/**
  * ดึงข้อมูลการจองจาก Local Cache
  */
 export function getCachedBookings(): Booking[] {
@@ -445,46 +454,109 @@ export function getCurrentSubmissionTimestamp(): string {
 
 /**
  * จัดรูปแบบวันเวลาที่กดทำรายการให้อ่านง่ายในรูปแบบภาษาไทย
- * เช่น "11 พ.ย. 2569 เวลา 21:52 น."
+ * เช่น "17 พ.ย. 2569 เวลา 11:29 น."
+ * จะไม่แสดงคำว่า "เมื่อสักครู่" แต่จะแสดงตามเวลาจริงที่จองเข้ามา
  */
-export function formatCreatedAtThai(createdAtStr?: string | null): string {
-  if (!createdAtStr) return 'ไม่ระบุเวลา';
-  const str = String(createdAtStr).trim();
-  if (!str) return 'ไม่ระบุเวลา';
-  if (str === 'Just now' || str.toLowerCase() === 'just now') return 'เมื่อสักครู่';
-
+export function formatCreatedAtThai(
+  createdAtStr?: string | null,
+  fallbackDate?: string | null,
+  fallbackTime?: string | null
+): string {
   const thaiMonths = [
     'ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.',
     'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.'
   ];
 
-  // กรณี 1: Date string แบบ 'YYYY-MM-DD HH:mm:ss' หรือ 'YYYY-MM-DDTHH:mm:ss'
-  const match = str.match(/(\d{4})[-/](\d{1,2})[-/](\d{1,2})(?:[T\s](\d{1,2}):(\d{2})(?::(\d{2}))?)?/);
-  if (match) {
-    const rawYear = parseInt(match[1], 10);
-    const yearBe = rawYear > 2400 ? rawYear : rawYear + 543;
-    const mIndex = parseInt(match[2], 10) - 1;
-    const day = parseInt(match[3], 10);
-    const month = thaiMonths[mIndex] || match[2];
-    const h = match[4] ? match[4].padStart(2, '0') : '00';
-    const min = match[5] ? match[5].padStart(2, '0') : '00';
-    return `${day} ${month} ${yearBe} เวลา ${h}:${min} น.`;
+  const formatParts = (y: number, mIdx: number, day: number, h: string, min: string) => {
+    const yearBe = y > 2400 ? y : y + 543;
+    const month = thaiMonths[mIdx] || String(mIdx + 1);
+    const hourStr = h ? String(h).padStart(2, '0') : '00';
+    const minStr = min ? String(min).padStart(2, '0') : '00';
+    return `${day} ${month} ${yearBe} เวลา ${hourStr}:${minStr} น.`;
+  };
+
+  const raw = String(createdAtStr || '').trim();
+
+  // ตรวจสอบว่า createdAtStr เป็นสตริงวันที่/เวลาที่ถูกต้องหรือไม่ (ไม่เอาคำว่า "Just now", "เมื่อสักครู่", หรือ "ไม่ระบุ")
+  const isInvalidTimestamp = !raw || /just\s*now/i.test(raw) || /เมื่อสักครู่/i.test(raw) || /ไม่ระบุ/i.test(raw);
+
+  if (!isInvalidTimestamp) {
+    // 1. Regex รูปแบบ 'YYYY-MM-DD HH:mm:ss' หรือ ISO 'YYYY-MM-DDTHH:mm:ss'
+    const match = raw.match(/(\d{4})[-/](\d{1,2})[-/](\d{1,2})(?:[T\s](\d{1,2}):(\d{2})(?::(\d{2}))?)?/);
+    if (match) {
+      const y = parseInt(match[1], 10);
+      const mIdx = parseInt(match[2], 10) - 1;
+      const day = parseInt(match[3], 10);
+      const h = match[4] || '00';
+      const min = match[5] || '00';
+      return formatParts(y, mIdx, day, h, min);
+    }
+
+    // 2. Native Date parse
+    try {
+      const d = new Date(raw);
+      if (!isNaN(d.getTime())) {
+        return formatParts(
+          d.getFullYear(),
+          d.getMonth(),
+          d.getDate(),
+          String(d.getHours()),
+          String(d.getMinutes())
+        );
+      }
+    } catch {}
   }
 
-  // กรณี 2: มาตรฐาน Date object string
-  try {
-    const d = new Date(str);
-    if (!isNaN(d.getTime())) {
-      const day = d.getDate();
-      const month = thaiMonths[d.getMonth()];
-      const year = d.getFullYear() + 543;
-      const hours = String(d.getHours()).padStart(2, '0');
-      const mins = String(d.getMinutes()).padStart(2, '0');
-      return `${day} ${month} ${year} เวลา ${hours}:${mins} น.`;
-    }
-  } catch {}
+  // กรณีที่ createdAtStr เป็น 'Just now' หรือว่าง ให้ใช้เวลาของรายการจริงที่จองเข้ามา (fallbackDate, fallbackTime)
+  if (fallbackDate || fallbackTime) {
+    const fTime = fallbackTime ? normalizeTimeString(fallbackTime).replace(/\s*น\.?$/i, '').trim() : '';
+    const fDate = fallbackDate ? normalizeDateString(fallbackDate).trim() : '';
 
-  return str;
+    let timeH = '00';
+    let timeMin = '00';
+    if (fTime) {
+      const minutes = parseTimeToMinutes(fTime);
+      timeH = String(Math.floor(minutes / 60) % 24).padStart(2, '0');
+      timeMin = String(minutes % 60).padStart(2, '0');
+    }
+
+    // ถ้ามี Date ในรูปแบบ YYYY-MM-DD
+    const dateMatch = fDate.match(/(\d{4})[-/](\d{1,2})[-/](\d{1,2})/);
+    if (dateMatch) {
+      const y = parseInt(dateMatch[1], 10);
+      const mIdx = parseInt(dateMatch[2], 10) - 1;
+      const day = parseInt(dateMatch[3], 10);
+      return formatParts(y, mIdx, day, timeH, timeMin);
+    }
+
+    // ถ้า fDate มีชื่อเดือนหรือตัวเลข
+    const parsedD = new Date(fDate);
+    if (!isNaN(parsedD.getTime())) {
+      return formatParts(
+        parsedD.getFullYear(),
+        parsedD.getMonth(),
+        parsedD.getDate(),
+        timeH,
+        timeMin
+      );
+    }
+
+    if (fDate && fTime) {
+      return `${fDate} เวลา ${timeH}:${timeMin} น.`;
+    }
+    if (fDate) return fDate;
+    if (fTime) return `เวลา ${timeH}:${timeMin} น.`;
+  }
+
+  // Fallback กรณีไม่มีข้อมูลใดๆ เลย ให้ใช้วันที่ปัจจุบัน
+  const now = new Date();
+  return formatParts(
+    now.getFullYear(),
+    now.getMonth(),
+    now.getDate(),
+    String(now.getHours()),
+    String(now.getMinutes())
+  );
 }
 
 /**
@@ -665,7 +737,9 @@ export function normalizeBookingRecord(b: any): Booking {
     date: normalizeDateString(b.date),
     startTime: normalizeTimeString(b.startTime),
     endTime: normalizeTimeString(b.endTime),
-    createdAt: b.createdAt ? String(b.createdAt).trim() : '',
+    createdAt: (b.createdAt && !/just\s*now/i.test(String(b.createdAt)) && !/เมื่อสักครู่/i.test(String(b.createdAt)))
+      ? String(b.createdAt).trim()
+      : '',
   };
 }
 
@@ -847,6 +921,97 @@ export async function saveRoomToSheet(newRoom: Room): Promise<Room> {
   }
 
   return newRoom;
+}
+
+/**
+ * อัปเดตรายละเอียดห้องประชุมใน Google Sheets
+ */
+export async function updateRoomInSheet(
+  updatedRoom: Room
+): Promise<{ success: boolean; room: Room; error?: string }> {
+  const url = getGoogleScriptUrl();
+  if (!url) return { success: true, room: updatedRoom };
+
+  try {
+    const res = await fetch(url, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'text/plain;charset=utf-8',
+      },
+      body: JSON.stringify({
+        action: 'updateRoom',
+        room: updatedRoom,
+      }),
+    });
+    if (res.ok) {
+      const data = await res.json();
+      if (data && data.success) {
+        return { success: true, room: data.room || updatedRoom };
+      }
+      return {
+        success: false,
+        room: updatedRoom,
+        error: data?.error || 'Google Apps Script ยังไม่รองรับคำสั่ง updateRoom',
+      };
+    }
+  } catch (err: any) {
+    console.warn('Update room in Google Sheets failed:', err);
+    return {
+      success: false,
+      room: updatedRoom,
+      error: err?.message || 'เชื่อมต่อ Google Sheets ไม่สำเร็จ',
+    };
+  }
+
+  return {
+    success: false,
+    room: updatedRoom,
+    error: 'ไม่สามารถอัปเดตข้อมูลไปยัง Google Sheets ได้',
+  };
+}
+
+/**
+ * ลบสถานที่ / ห้องประชุมใน Google Sheets
+ */
+export async function deleteRoomFromSheet(
+  roomId: string
+): Promise<{ success: boolean; error?: string }> {
+  const url = getGoogleScriptUrl();
+  if (!url) return { success: true };
+
+  try {
+    const res = await fetch(url, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'text/plain;charset=utf-8',
+      },
+      body: JSON.stringify({
+        action: 'deleteRoom',
+        id: roomId,
+      }),
+    });
+    if (res.ok) {
+      const data = await res.json();
+      if (data && data.success) {
+        return { success: true };
+      }
+      return {
+        success: false,
+        error: data?.error || 'Google Apps Script ยังไม่รองรับคำสั่ง deleteRoom',
+      };
+    }
+  } catch (err: any) {
+    console.warn('Delete room from Google Sheets failed:', err);
+    return {
+      success: false,
+      error: err?.message || 'เชื่อมต่อ Google Sheets ไม่สำเร็จ',
+    };
+  }
+
+  return {
+    success: false,
+    error: 'ไม่สามารถลบข้อมูลใน Google Sheets ได้',
+  };
 }
 
 export const DEFAULT_SAMPLE_ROOMS: Room[] = [];
@@ -1048,7 +1213,7 @@ function getBookings() {
       addOns: addOns,
       notes: String(b.notes || ''),
       status: (b.status === 'cancelled' || b.status === 'pending') ? b.status : 'confirmed',
-      createdAt: String(b.createdAt || 'Just now')
+      createdAt: String(b.createdAt || '')
     });
   }
   return bookings.reverse();
@@ -1062,8 +1227,8 @@ function createBooking(b) {
   const sheet = getOrCreateSheet(SHEET_NAMES.BOOKINGS, BOOKING_HEADERS, []);
   const newId = b.id || ('RES-' + Math.floor(10000 + Math.random() * 90000));
   const addOnsStr = Array.isArray(b.addOns) ? b.addOns.join(', ') : String(b.addOns || '');
-  const createdAtStr = (b.createdAt && b.createdAt !== 'Just now') 
-    ? b.createdAt 
+  const createdAtStr = (b.createdAt && String(b.createdAt).trim() !== '' && !/just\s*now/i.test(String(b.createdAt))) 
+    ? String(b.createdAt) 
     : Utilities.formatDate(new Date(), Session.getScriptTimeZone(), "yyyy-MM-dd HH:mm:ss");
   const cleanMeetingTitle = String(b.meetingTitle || b.roomName || 'การจองห้องประชุม').replace(/\s*Reservation\b/gi, '').trim();
   
@@ -1231,6 +1396,105 @@ function createRoom(r) {
   return { success: true, room: Object.assign({}, r, { id: newId }) };
 }
 
+function updateRoom(r) {
+  if (!r || !r.id) {
+    return { success: false, error: 'Missing room id' };
+  }
+  const sheet = getOrCreateSheet(SHEET_NAMES.ROOMS, ROOM_HEADERS, []);
+  const data = sheet.getDataRange().getDisplayValues();
+  if (!data || data.length <= 1) {
+    return { success: false, error: 'Rooms sheet is empty' };
+  }
+
+  const rawHeaders = data[0].map(h => String(h).trim().toLowerCase());
+  function findCol(keywords) {
+    for (let h = 0; h < rawHeaders.length; h++) {
+      const headerStr = rawHeaders[h];
+      for (let k = 0; k < keywords.length; k++) {
+        if (headerStr === keywords[k] || headerStr.indexOf(keywords[k]) !== -1) {
+          return h;
+        }
+      }
+    }
+    return -1;
+  }
+
+  const idCol = findCol(['id', 'รหัส', 'code']);
+  const nameCol = findCol(['name', 'ชื่อ', 'roomname', 'room_name', 'ห้อง']);
+  const locationCol = findCol(['location', 'สถานที่', 'ชั้น', 'floor', 'ตึก', 'building']);
+  const statusCol = findCol(['status', 'สถานะ']);
+  const amenitiesCol = findCol(['amenities', 'อุปกรณ์', 'สิ่งอำนวยความสะดวก', 'facility', 'equipment']);
+  const imageCol = findCol(['image', 'รูป', 'photo', 'picture', 'url', 'pic']);
+  const descCol = findCol(['description', 'รายละเอียด', 'desc', 'detail', 'info']);
+  let capacityCol = findCol(['capacity', 'ความจุ', 'ที่นั่ง', 'seats']);
+
+  const targetId = String(r.id).trim();
+  let targetRowIndex = -1;
+  for (let i = 1; i < data.length; i++) {
+    const rowId = (idCol !== -1 && data[i][idCol]) ? String(data[i][idCol]).trim() : ('room-' + i);
+    if (rowId === targetId) {
+      targetRowIndex = i + 1;
+      break;
+    }
+  }
+
+  if (targetRowIndex === -1) {
+    return { success: false, error: 'Room not found: ' + targetId };
+  }
+
+  if (capacityCol === -1 && r.capacity !== undefined && r.capacity !== null && r.capacity !== '') {
+    capacityCol = rawHeaders.length;
+    sheet.getRange(1, capacityCol + 1).setValue('capacity');
+  }
+
+  const amenitiesStr = Array.isArray(r.amenities) ? r.amenities.join(', ') : String(r.amenities || '');
+
+  if (nameCol !== -1) sheet.getRange(targetRowIndex, nameCol + 1).setValue(r.name || '');
+  if (locationCol !== -1) sheet.getRange(targetRowIndex, locationCol + 1).setValue(r.location || '');
+  if (statusCol !== -1) sheet.getRange(targetRowIndex, statusCol + 1).setValue(r.status || 'available');
+  if (amenitiesCol !== -1) sheet.getRange(targetRowIndex, amenitiesCol + 1).setValue(amenitiesStr);
+  if (imageCol !== -1) sheet.getRange(targetRowIndex, imageCol + 1).setValue(r.image || '');
+  if (descCol !== -1) sheet.getRange(targetRowIndex, descCol + 1).setValue(r.description || '');
+  if (capacityCol !== -1) sheet.getRange(targetRowIndex, capacityCol + 1).setValue(r.capacity ? Number(r.capacity) : '');
+
+  return { success: true, room: r };
+}
+
+function deleteRoom(id) {
+  if (!id) {
+    return { success: false, error: 'Missing room id' };
+  }
+  const sheet = getOrCreateSheet(SHEET_NAMES.ROOMS, ROOM_HEADERS, []);
+  const data = sheet.getDataRange().getDisplayValues();
+  if (!data || data.length <= 1) {
+    return { success: false, error: 'Rooms sheet is empty' };
+  }
+
+  const rawHeaders = data[0].map(h => String(h).trim().toLowerCase());
+  let idCol = -1;
+  const idKeywords = ['id', 'รหัส', 'code'];
+  for (let h = 0; h < rawHeaders.length; h++) {
+    for (let k = 0; k < idKeywords.length; k++) {
+      if (rawHeaders[h] === idKeywords[k] || rawHeaders[h].indexOf(idKeywords[k]) !== -1) {
+        idCol = h;
+        break;
+      }
+    }
+    if (idCol !== -1) break;
+  }
+
+  const targetId = String(id).trim();
+  for (let i = 1; i < data.length; i++) {
+    const rowId = (idCol !== -1 && data[i][idCol]) ? String(data[i][idCol]).trim() : ('room-' + i);
+    if (rowId === targetId) {
+      sheet.deleteRow(i + 1);
+      return { success: true, id: targetId };
+    }
+  }
+
+  return { success: false, error: 'Room not found: ' + targetId };
+}
+
 function doGet(e) {
   try {
     const action = (e && e.parameter && e.parameter.action) || 'ping';
@@ -1269,6 +1533,8 @@ function doPost(e) {
     if (action === 'updateBookingStatus') return jsonResponse(updateBookingStatus(data.id || data.bookingId, data.status));
     if (action === 'deleteBooking') return jsonResponse(deleteBooking(data.id || data.bookingId));
     if (action === 'createRoom') return jsonResponse(createRoom(data.room || data));
+    if (action === 'updateRoom') return jsonResponse(updateRoom(data.room || data));
+    if (action === 'deleteRoom') return jsonResponse(deleteRoom(data.id || data.roomId));
     
     return jsonResponse({ success: false, error: 'Unknown action: ' + action });
   } catch (error) {

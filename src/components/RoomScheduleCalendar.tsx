@@ -384,7 +384,13 @@ export const RoomScheduleCalendar: React.FC<RoomScheduleCalendarProps> = ({
   const getBookingsForMonthDate = (d: Date) => {
     const list = bookings.filter((b) => {
       if (b.status === 'cancelled') return false;
-      if (selectedRoomId !== 'all' && b.roomId !== selectedRoomId) return false;
+      if (selectedRoomId !== 'all') {
+        if (selectedRoomId === 'other') {
+          if (b.roomId !== 'other') return false;
+        } else if (b.roomId !== selectedRoomId) {
+          return false;
+        }
+      }
       return isBookingOnDate(b, d);
     });
     return sortBookingsByTime(list);
@@ -418,6 +424,9 @@ export const RoomScheduleCalendar: React.FC<RoomScheduleCalendarProps> = ({
                   {room.name} — {room.location}
                 </option>
               ))}
+              <option value="other">
+                สถานที่อื่นๆ (Other Venues)
+              </option>
             </select>
             <div className="pointer-events-none absolute inset-y-0 right-0 flex items-center px-3 text-orange-600">
               <ChevronRight className="w-4 h-4 rotate-90" />
@@ -435,7 +444,7 @@ export const RoomScheduleCalendar: React.FC<RoomScheduleCalendarProps> = ({
             <h3 className="font-bold text-gray-900 text-base sm:text-lg">
               {calendarMonth.toLocaleDateString('en-US', { month: 'long', year: 'numeric' })}
               <span className="hidden sm:inline">
-                {selectedRoom ? ` — ${selectedRoom.name}` : ' — ทุกห้องประชุม'}
+                {selectedRoomId === 'other' ? ' — สถานที่อื่นๆ' : selectedRoom ? ` — ${selectedRoom.name}` : ' — ทุกห้องประชุม'}
               </span>
             </h3>
           </div>
@@ -659,7 +668,7 @@ export const RoomScheduleCalendar: React.FC<RoomScheduleCalendarProps> = ({
                         }`}
                       >
                         {formatDisplayDateThai(selectedDate)}{' '}
-                        {selectedRoom ? `• ${selectedRoom.name}` : '• ทุกห้องประชุม (All Rooms)'}
+                        {selectedRoomId === 'other' ? '• สถานที่อื่นๆ' : selectedRoom ? `• ${selectedRoom.name}` : '• ทุกห้องประชุม (All Rooms)'}
                         {isSelectedDatePast && ' • ประวัติการจองย้อนหลัง (Past History)'}
                       </p>
                     </div>
@@ -781,9 +790,9 @@ export const RoomScheduleCalendar: React.FC<RoomScheduleCalendarProps> = ({
                                 </div>
                                 <div className="text-xs text-gray-500 mt-0.5 flex flex-wrap items-center gap-1.5">
                                   <span>ผู้จอง: <strong className="text-gray-700 font-medium">{booking.organizer}</strong></span>
-                                  {booking.createdAt && (
-                                    <span className="text-[11px] text-gray-400">• ทำรายการ: {formatCreatedAtThai(booking.createdAt)}</span>
-                                  )}
+                                  <span className="text-[11px] text-gray-400">
+                                    • ทำรายการ: <strong className="text-gray-600 font-medium">{formatCreatedAtThai(booking.createdAt, booking.date, booking.startTime)}</strong>
+                                  </span>
                                 </div>
                               </div>
                             </div>

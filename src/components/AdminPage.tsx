@@ -22,6 +22,7 @@ import {
   RefreshCw,
   ExternalLink,
   ArrowLeft,
+  ArrowRight,
   Wrench,
   Copy,
   CheckCheck,
@@ -35,7 +36,9 @@ import {
   Code2,
   Sparkles,
   ArrowUpDown,
-  RotateCcw
+  RotateCcw,
+  Pencil,
+  Image as ImageIcon
 } from 'lucide-react';
 import { Room, Booking, NavItemKey, AdminRole } from '../types';
 import {
@@ -47,6 +50,9 @@ import {
   updateBookingStatusInSheet,
   deleteBookingFromSheet,
   saveRoomToSheet,
+  updateRoomInSheet,
+  deleteRoomFromSheet,
+  setCachedRooms,
   GOOGLE_APPS_SCRIPT_CODE,
   isBookingInPast,
   parseTimeToMinutes,
@@ -199,12 +205,36 @@ export const AdminPage: React.FC<AdminPageProps> = ({
   const availableLocations = useMemo(() => {
     const locSet = new Set<string>();
     rooms.forEach((r) => {
-      if (r.location && r.location.trim()) locSet.add(r.location.trim());
+      const loc = (r.location || '').trim();
+      if (loc && loc !== '-' && loc.toLowerCase() !== 'undefined' && loc.toLowerCase() !== 'null') {
+        locSet.add(loc);
+      }
     });
     bookings.forEach((b) => {
-      if (b.roomLocation && b.roomLocation.trim()) locSet.add(b.roomLocation.trim());
+      const roomObj = rooms.find(
+        (r) => r.id === b.roomId || (b.roomName && r.name.trim().toLowerCase() === b.roomName.trim().toLowerCase())
+      );
+      const loc = (b.roomLocation || roomObj?.location || '').trim();
+      if (loc && loc !== '-' && loc.toLowerCase() !== 'undefined' && loc.toLowerCase() !== 'null') {
+        locSet.add(loc);
+      }
     });
     return Array.from(locSet).sort((a, b) => a.localeCompare(b, 'th'));
+  }, [rooms, bookings]);
+
+  // สรุปจำนวนรายการจองในแต่ละสถานที่สำหรับแสดงในตัวเลือก
+  const locationCounts = useMemo(() => {
+    const counts: Record<string, number> = {};
+    bookings.forEach((b) => {
+      const roomObj = rooms.find(
+        (r) => r.id === b.roomId || (b.roomName && r.name.trim().toLowerCase() === b.roomName.trim().toLowerCase())
+      );
+      const loc = (b.roomLocation || roomObj?.location || '').trim();
+      if (loc) {
+        counts[loc] = (counts[loc] || 0) + 1;
+      }
+    });
+    return counts;
   }, [rooms, bookings]);
 
   const isTodayFiltered = useMemo(() => {
@@ -298,9 +328,15 @@ export const AdminPage: React.FC<AdminPageProps> = ({
   const [newRoomName, setNewRoomName] = useState('');
   const [newRoomLocation, setNewRoomLocation] = useState('');
   const [newRoomAmenities, setNewRoomAmenities] = useState('4K Display, Polycom Video, Whiteboard');
-  const [newRoomImage, setNewRoomImage] = useState(
-    'https://images.unsplash.com/photo-1497366811353-6870744d04b2?auto=format&fit=crop&w=800&q=80'
-  );
+  const [newRoomImage, setNewRoomImage] = useState('');
+
+  // Edit room modal states
+  const [editingRoom, setEditingRoom] = useState<Room | null>(null);
+  const [editRoomName, setEditRoomName] = useState('');
+  const [editRoomLocation, setEditRoomLocation] = useState('');
+  const [editRoomImage, setEditRoomImage] = useState('');
+  const [isSavingRoomEdit, setIsSavingRoomEdit] = useState(false);
+  const [roomSaveNotice, setRoomSaveNotice] = useState<{ type: 'success' | 'warning'; text: string } | null>(null);
 
   // Auto-check Google Sheets connection when Admin page loads
   useEffect(() => {
@@ -467,16 +503,22 @@ export const AdminPage: React.FC<AdminPageProps> = ({
   };
 
   // Toggle room maintenance status
-  const handleToggleRoomMaintenance = (roomId: string) => {
-    onUpdateRooms(
-      rooms.map((r) => {
-        if (r.id === roomId) {
-          const nextStatus = r.status === 'maintenance' ? 'available' : 'maintenance';
-          return { ...r, status: nextStatus };
-        }
-        return r;
-      })
-    );
+  const handleToggleRoomMaintenance = async (roomId: string) => {
+    let targetUpdatedRoom: Room | null = null;
+    const nextRooms = rooms.map((r) => {
+      if (r.id === roomId) {
+        const nextStatus: Room['status'] = r.status === 'maintenance' ? 'available' : 'maintenance';
+        targetUpdatedRoom = { ...r, status: nextStatus };
+        return targetUpdatedRoom;
+      }
+      return r;
+    });
+    onUpdateRooms(nextRooms);
+    setCachedRooms(nextRooms);
+
+    if (targetUpdatedRoom) {
+      await updateRoomInSheet(targetUpdatedRoom);
+    }
   };
 
   // Add new room (บันทึกลง Google Sheets ทันที)
@@ -494,12 +536,81 @@ export const AdminPage: React.FC<AdminPageProps> = ({
       description: 'ห้องประชุมที่ถูกเพิ่มใหม่โดยผู้ดูแลระบบ พร้อมใช้งาน',
     };
 
-    onUpdateRooms([...rooms, newRoom]);
+    const nextRooms = [...rooms, newRoom];
+    onUpdateRooms(nextRooms);
+    setCachedRooms(nextRooms);
     setNewRoomName('');
     setNewRoomLocation('');
+    setNewRoomImage('');
     setShowAddRoomModal(false);
 
     await saveRoomToSheet(newRoom);
+  };
+
+  // เปิด Modal แก้ไขรายละเอียดห้องประชุม (ชื่อ, สถานที่, URL รูปภาพ)
+  const handleOpenEditRoom = (room: Room) => {
+    setEditingRoom(room);
+    setEditRoomName(room.name || '');
+    setEditRoomLocation(room.location || '');
+    setEditRoomImage(room.image || '');
+  };
+
+  // บันทึกการแก้ไขชื่อ, สถานที่ และรูปภาพของห้องประชุม
+  const handleSaveEditRoom = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingRoom || !editRoomName.trim()) return;
+
+    setIsSavingRoomEdit(true);
+    const updatedRoom: Room = {
+      ...editingRoom,
+      name: editRoomName.trim(),
+      location: editRoomLocation.trim(),
+      image: editRoomImage.trim(),
+    };
+
+    const nextRooms = rooms.map((r) => (r.id === updatedRoom.id ? updatedRoom : r));
+    onUpdateRooms(nextRooms);
+    setCachedRooms(nextRooms);
+
+    const result = await updateRoomInSheet(updatedRoom);
+    setIsSavingRoomEdit(false);
+    setEditingRoom(null);
+
+    if (result.success) {
+      setRoomSaveNotice({
+        type: 'success',
+        text: `บันทึกการแก้ไข "${updatedRoom.name}" เรียบร้อยแล้ว`,
+      });
+    } else {
+      setRoomSaveNotice({
+        type: 'warning',
+        text: `บันทึก "${updatedRoom.name}" บนหน้าเว็บแล้ว แต่ Google Sheets ยังไม่อัปเดต (${result.error}) — หากต้องการให้บันทึกถาวรในชีต กรุณาอัปเดตโค้ด Apps Script เวอร์ชันล่าสุดในแท็บตั้งค่าระบบ`,
+      });
+    }
+  };
+
+  // ลบสถานที่ / ห้องประชุมออกจากระบบ
+  const handleDeleteRoom = async (room: Room) => {
+    if (!window.confirm(`คุณต้องการลบสถานที่ "${room.name}" ออกจากระบบอย่างถาวรหรือไม่?`)) {
+      return;
+    }
+
+    const nextRooms = rooms.filter((r) => r.id !== room.id);
+    onUpdateRooms(nextRooms);
+    setCachedRooms(nextRooms);
+
+    const result = await deleteRoomFromSheet(room.id);
+    if (result.success) {
+      setRoomSaveNotice({
+        type: 'success',
+        text: `ลบสถานที่ "${room.name}" ออกจากระบบเรียบร้อยแล้ว`,
+      });
+    } else {
+      setRoomSaveNotice({
+        type: 'warning',
+        text: `ลบ "${room.name}" บนหน้าเว็บแล้ว แต่ Google Sheets ยังไม่ถูกลบ (${result.error}) — หากต้องการให้ลบถาวรในชีต กรุณาอัปเดตโค้ด Apps Script เวอร์ชันล่าสุดในแท็บตั้งค่าระบบ`,
+      });
+    }
   };
 
   // Filtered & Sorted Bookings
@@ -510,7 +621,8 @@ export const AdminPage: React.FC<AdminPageProps> = ({
         cleanMeetingTitle.toLowerCase().includes(searchQuery.toLowerCase()) ||
         booking.organizer.toLowerCase().includes(searchQuery.toLowerCase()) ||
         booking.roomName.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        booking.id.toLowerCase().includes(searchQuery.toLowerCase());
+        booking.id.toLowerCase().includes(searchQuery.toLowerCase()) ||
+        (booking.roomLocation || '').toLowerCase().includes(searchQuery.toLowerCase());
 
       if (!matchesSearch) return false;
 
@@ -534,7 +646,9 @@ export const AdminPage: React.FC<AdminPageProps> = ({
 
       // กรองตามสถานที่ (Location Filter)
       if (locationFilter !== 'all') {
-        const roomObj = rooms.find((r) => r.id === booking.roomId);
+        const roomObj = rooms.find(
+          (r) => r.id === booking.roomId || (booking.roomName && r.name.trim().toLowerCase() === booking.roomName.trim().toLowerCase())
+        );
         const bookingLoc = (booking.roomLocation || roomObj?.location || '').trim().toLowerCase();
         if (bookingLoc !== locationFilter.trim().toLowerCase()) {
           return false;
@@ -877,14 +991,12 @@ export const AdminPage: React.FC<AdminPageProps> = ({
             </div>
 
             {/* Pending Approvals Stat (Highlight for Approver) */}
-            <div 
-              onClick={() => { setActiveSubTab('bookings'); setStatusFilter('pending'); }}
-              className={`p-5 rounded-2xl border shadow-xs flex items-center justify-between cursor-pointer transition-all group ${
+            <div
+              className={`p-5 rounded-2xl border shadow-xs flex items-center justify-between ${
                 pendingBookings.length > 0
-                  ? 'bg-amber-50/50 border-amber-300 ring-2 ring-amber-400/30 hover:border-amber-500'
-                  : 'bg-white border-gray-200 hover:border-amber-300'
+                  ? 'bg-amber-50/50 border-amber-300 ring-2 ring-amber-400/30'
+                  : 'bg-white border-gray-200'
               }`}
-              title="คลิกเพื่อดูเฉพาะรายการที่รออนุมัติ"
             >
               <div>
                 <div className="flex items-center gap-1.5">
@@ -903,7 +1015,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({
                   <span>{pendingBookings.length > 0 ? 'ต้องอนุมัติก่อนใช้งาน' : 'ไม่มีรายการค้างอนุมัติ'}</span>
                 </div>
               </div>
-              <div className="w-12 h-12 rounded-2xl bg-amber-100 text-amber-700 flex items-center justify-center border border-amber-200 group-hover:scale-105 transition-transform">
+              <div className="w-12 h-12 rounded-2xl bg-amber-100 text-amber-700 flex items-center justify-center border border-amber-200">
                 <Clock3 className="w-6 h-6" />
               </div>
             </div>
@@ -1062,43 +1174,12 @@ export const AdminPage: React.FC<AdminPageProps> = ({
                           )}
                         </div>
                         <p className="text-xs text-gray-500 mt-0.5">
-                          {booking.roomName} • {booking.date} ({booking.startTime} - {booking.endTime}) • <span className="text-amber-800 font-medium">กดจองเมื่อ: {formatCreatedAtThai(booking.createdAt)}</span>
+                          {booking.roomName} • {booking.date} ({booking.startTime} - {booking.endTime}) • <span className="text-amber-800 font-medium">กดจองเมื่อ: {formatCreatedAtThai(booking.createdAt, booking.date, booking.startTime)}</span>
                         </p>
                       </div>
                     </div>
 
-                    {/* Actions */}
-                    <div className="flex items-center gap-2 self-end sm:self-center">
-                      {booking.status === 'pending' ? (
-                        <>
-                          <button
-                            type="button"
-                            onClick={() => handleApproveBooking(booking.id)}
-                            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-2xs transition-all cursor-pointer"
-                          >
-                            <Check className="w-3.5 h-3.5 stroke-[3]" />
-                            <span>อนุมัติ</span>
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => handleRejectBooking(booking.id)}
-                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-semibold border border-rose-200 transition-all cursor-pointer"
-                          >
-                            <X className="w-3.5 h-3.5" />
-                            <span>ปฏิเสธ</span>
-                          </button>
-                        </>
-                      ) : booking.status === 'cancelled' ? (
-                        <button
-                          type="button"
-                          onClick={() => handleRestoreBooking(booking.id)}
-                          className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 text-xs font-semibold border border-emerald-200 transition-all cursor-pointer"
-                        >
-                          <RefreshCw className="w-3.5 h-3.5" />
-                          <span>คืนสถานะ</span>
-                        </button>
-                      ) : null}
-                    </div>
+                    
                   </div>
                 );
               })}
@@ -1231,7 +1312,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({
                               <Clock className="w-3.5 h-3.5 text-amber-600 shrink-0" />
                               <span>กดจองสถานที่เมื่อ:</span>
                               <strong className="text-gray-900 font-bold">
-                                {formatCreatedAtThai(booking.createdAt)}
+                                {formatCreatedAtThai(booking.createdAt, booking.date, booking.startTime)}
                               </strong>
                             </div>
                             <span className="text-[11px] text-gray-400 font-mono">
@@ -1485,10 +1566,10 @@ export const AdminPage: React.FC<AdminPageProps> = ({
                         : 'bg-gray-50 border-gray-200 text-gray-700 hover:bg-white'
                         }`}
                     >
-                      <option value="all">ทุกสถานที่</option>
+                      <option value="all">ทุกสถานที่ ({bookings.length})</option>
                       {availableLocations.map((loc) => (
                         <option key={loc} value={loc}>
-                          {loc}
+                          {loc} {locationCounts[loc] ? `(${locationCounts[loc]})` : '(0)'}
                         </option>
                       ))}
                     </select>
@@ -1710,7 +1791,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({
                                     </span>
                                     <span className="inline-flex items-center gap-1 text-[11px] text-gray-600 bg-orange-50/70 border border-orange-200/80 px-2.5 py-1 rounded-lg">
                                       <Clock3 className="w-3 h-3 text-orange-600 shrink-0" />
-                                      <span>กดจองเมื่อ: <strong className="text-gray-900 font-semibold">{formatCreatedAtThai(booking.createdAt)}</strong></span>
+                                      <span>กดจองเมื่อ: <strong className="text-gray-900 font-semibold">{formatCreatedAtThai(booking.createdAt, booking.date, booking.startTime)}</strong></span>
                                     </span>
                                     <span className="text-[11px] text-gray-400 font-mono">
                                       #{booking.id}
@@ -1722,25 +1803,27 @@ export const AdminPage: React.FC<AdminPageProps> = ({
                               {/* Admin Actions */}
                               <div className="flex items-center gap-2 shrink-0 self-end lg:self-center pt-2 lg:pt-0">
                                 {booking.status === 'pending' ? (
-                                  <>
+                                  <div className="flex items-center gap-2">
                                     <button
                                       type="button"
-                                      onClick={() => handleApproveBooking(booking.id)}
-                                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-xs hover:shadow transition-all cursor-pointer active:scale-95"
+                                      onClick={() => setActiveSubTab('approvals')}
+                                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-900 text-xs font-bold border border-amber-300 shadow-2xs hover:shadow-xs transition-all cursor-pointer"
+                                      title="ไปที่แท็บรอการอนุมัติเพื่อพิจารณาอนุมัติคำขอ"
                                     >
-                                      <Check className="w-3.5 h-3.5 stroke-[3]" />
-                                      <span>อนุมัติ (Approve)</span>
+                                      <Clock3 className="w-3.5 h-3.5 text-amber-700" />
+                                      <span>ไปที่แท็บรออนุมัติ</span>
+                                      <ArrowRight className="w-3.5 h-3.5 text-amber-700" />
                                     </button>
-
                                     <button
                                       type="button"
-                                      onClick={() => handleRejectBooking(booking.id)}
-                                      className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-semibold border border-rose-200 transition-all cursor-pointer"
+                                      onClick={() => handleCancelBooking(booking.id)}
+                                      className="inline-flex items-center gap-1 px-3 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-600 text-xs font-semibold border border-rose-200 transition-all cursor-pointer"
+                                      title="ยกเลิกคำขอนี้"
                                     >
                                       <X className="w-3.5 h-3.5" />
-                                      <span>ปฏิเสธ (Reject)</span>
+                                      <span>ยกเลิก</span>
                                     </button>
-                                  </>
+                                  </div>
                                 ) : booking.status === 'cancelled' ? (
                                   <button
                                     type="button"
@@ -1794,7 +1877,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({
             <div>
               <h3 className="text-xl font-bold text-gray-900">รายการห้องประชุมทั้งหมด ({rooms.length})</h3>
               <p className="text-xs text-gray-500 mt-0.5">
-                ปรับปรุงสถานะห้อง ปิดปรับปรุง หรือกำหนดอุปกรณ์อำนวยความสะดวก
+                แก้ไขชื่อ สถานที่ รูปภาพ หรือปรับปรุงสถานะห้องประชุม
               </p>
             </div>
 
@@ -1808,6 +1891,33 @@ export const AdminPage: React.FC<AdminPageProps> = ({
             </button>
           </div>
 
+          {roomSaveNotice && (
+            <div
+              className={`rounded-2xl border p-4 flex items-start justify-between gap-3 text-xs animate-in fade-in duration-200 ${
+                roomSaveNotice.type === 'success'
+                  ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
+                  : 'bg-amber-50 border-amber-200 text-amber-900'
+              }`}
+            >
+              <div className="flex items-start gap-2.5">
+                {roomSaveNotice.type === 'success' ? (
+                  <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+                ) : (
+                  <AlertCircle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+                )}
+                <span className="font-medium leading-relaxed">{roomSaveNotice.text}</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setRoomSaveNotice(null)}
+                className="p-1 rounded-lg hover:bg-black/5 text-current shrink-0 cursor-pointer"
+                title="ปิดการแจ้งเตือน"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+          )}
+
           {rooms.length === 0 ? (
             <div className="py-16 text-center bg-white rounded-3xl border border-gray-200/90 shadow-xs p-8">
               <div className="w-14 h-14 rounded-2xl bg-orange-50 text-orange-600 flex items-center justify-center mx-auto mb-3 border border-orange-100">
@@ -1815,7 +1925,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({
               </div>
               <h3 className="text-base font-bold text-gray-900">ยังไม่มีข้อมูลห้องประชุม</h3>
               <p className="text-xs text-gray-500 mt-1 max-w-sm mx-auto">
-                สามารถกดปุ่ม "เพิ่มห้องประชุมใหม่ (+ Add Room)" ด้านบน หรือเพิ่มข้อมูลโดยตรงใน Google Sheets แถบ Rooms
+                สามารถกดปุ่ม "เพิ่มห้องประชุมใหม่ (+ Add Room)" ด้านบน
               </p>
             </div>
           ) : (
@@ -1851,11 +1961,16 @@ export const AdminPage: React.FC<AdminPageProps> = ({
                       ) : null}
 
                       {/* Status Badge */}
-                      <div className="absolute top-3 left-3">
+                      <div className="absolute top-3 left-3 z-2">
                         {isMaintenance ? (
                           <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-bold bg-amber-500 text-white shadow-md">
                             <Wrench className="w-3.5 h-3.5" />
                             <span>ปิดปรับปรุง (Maintenance)</span>
+                          </span>
+                        ) : room.status === 'occupied' ? (
+                          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-bold bg-rose-600 text-white shadow-md">
+                            <Users className="w-3.5 h-3.5" />
+                            <span>กำลังใช้งาน (Occupied)</span>
                           </span>
                         ) : (
                           <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-bold bg-emerald-600 text-white shadow-md">
@@ -1869,29 +1984,26 @@ export const AdminPage: React.FC<AdminPageProps> = ({
                     <div className="p-5 flex-1 flex flex-col justify-between space-y-4">
                       <div>
                         <h4 className="font-extrabold text-gray-900 text-lg">{room.name}</h4>
-                        <p className="text-xs text-gray-500 flex items-center gap-1 mt-0.5">
-                          <MapPin className="w-3.5 h-3.5 text-gray-400" />
-                          <span>{room.location}</span>
-                        </p>
-
-                        <p className="text-xs text-gray-600 mt-2 line-clamp-2">
-                          {room.description || 'ห้องประชุมมาตรฐานพร้อมอุปกรณ์ระบบภาพและเสียง'}
-                        </p>
-
-                        <div className="flex flex-wrap gap-1.5 mt-3">
-                          {room.amenities.map((item, idx) => (
-                            <span
-                              key={idx}
-                              className="text-[10px] font-medium bg-gray-100 text-gray-700 px-2 py-0.5 rounded-md"
-                            >
-                              {item}
-                            </span>
-                          ))}
+                        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-gray-500 mt-0.5">
+                          <span className="flex items-center gap-1">
+                            <MapPin className="w-3.5 h-3.5 text-gray-400" />
+                            <span>{room.location || 'ไม่ระบุตำแหน่ง'}</span>
+                          </span>
                         </div>
                       </div>
 
                       {/* Room Action Row */}
                       <div className="pt-3 border-t border-gray-100 flex items-center justify-between gap-2">
+                        <button
+                          type="button"
+                          onClick={() => handleOpenEditRoom(room)}
+                          className="inline-flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl text-xs font-bold bg-orange-50 hover:bg-orange-100 text-orange-700 border border-orange-200 transition-all cursor-pointer"
+                          title="แก้ไขรายละเอียดทั้งหมดของห้องนี้"
+                        >
+                          <Pencil className="w-3.5 h-3.5" />
+                          <span>แก้ไขรายละเอียด</span>
+                        </button>
+
                         <button
                           type="button"
                           onClick={() => handleToggleRoomMaintenance(room.id)}
@@ -1901,16 +2013,16 @@ export const AdminPage: React.FC<AdminPageProps> = ({
                             }`}
                         >
                           <Wrench className="w-3.5 h-3.5" />
-                          <span>{isMaintenance ? 'เปิดให้ใช้งาน' : 'ตั้งค่าปิดปรับปรุง'}</span>
+                          <span>{isMaintenance ? 'เปิดให้ใช้งาน' : 'ปิดปรับปรุง'}</span>
                         </button>
 
                         <button
                           type="button"
-                          onClick={() => onNavigateTab('schedule')}
-                          className="p-2 rounded-xl text-gray-500 hover:text-orange-600 hover:bg-orange-50 border border-gray-200 transition-colors"
-                          title="ดูตารางห้องนี้"
+                          onClick={() => handleDeleteRoom(room)}
+                          className="p-2 rounded-xl text-gray-400 hover:text-rose-600 hover:bg-rose-50 border border-gray-200 hover:border-rose-200 transition-colors cursor-pointer"
+                          title="ลบสถานที่นี้"
                         >
-                          <CalendarDays className="w-4 h-4" />
+                          <Trash2 className="w-4 h-4" />
                         </button>
                       </div>
                     </div>
@@ -2203,6 +2315,128 @@ export const AdminPage: React.FC<AdminPageProps> = ({
             </div>
           </div>
 
+        </div>
+      )}
+
+      {/* ======================================================== */}
+      {/* MODAL: แก้ไขรายละเอียดห้องประชุม (EDIT ROOM MODAL)       */}
+      {/* ======================================================== */}
+      {editingRoom && (
+        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 animate-in fade-in duration-200">
+          <div className="bg-white rounded-3xl max-w-lg w-full p-6 shadow-2xl border border-gray-100 animate-in zoom-in-95 duration-200 space-y-4">
+            <div className="flex items-center justify-between pb-3 border-b border-gray-100">
+              <div className="flex items-center gap-2.5">
+                <div className="w-10 h-10 rounded-xl bg-orange-100 text-orange-600 flex items-center justify-center">
+                  <Pencil className="w-5 h-5" />
+                </div>
+                <div>
+                  <h3 className="font-bold text-gray-900 text-base">แก้ไขข้อมูลห้องประชุม</h3>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setEditingRoom(null)}
+                className="p-1.5 rounded-lg hover:bg-gray-100 text-gray-400 hover:text-gray-600 transition-colors cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handleSaveEditRoom} className="space-y-3.5 text-xs">
+              <div>
+                <label className="block font-bold text-gray-700 mb-1">
+                  ชื่อห้องประชุม (Room Name) *
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={editRoomName}
+                  onChange={(e) => setEditRoomName(e.target.value)}
+                  placeholder="เช่น ห้องประชุมใหญ่"
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 focus:outline-none focus:ring-2 focus:ring-orange-500"
+                />
+              </div>
+
+              <div>
+                <label className="block font-bold text-gray-700 mb-1">
+                  ตำแหน่งที่ตั้ง / ชั้น (Location) *
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={editRoomLocation}
+                  onChange={(e) => setEditRoomLocation(e.target.value)}
+                  placeholder="เช่น คชาธาร 1"
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 focus:outline-none focus:ring-2 focus:ring-orange-500"
+                />
+              </div>
+
+              <div>
+                <div className="flex items-center justify-between mb-1">
+                  <label className="font-bold text-gray-700 flex items-center gap-1.5">
+                    <ImageIcon className="w-3.5 h-3.5 text-orange-600" />
+                    <span>URL รูปภาพห้องประชุม (Image URL)</span>
+                  </label>
+                  {editRoomImage && (
+                    <button
+                      type="button"
+                      onClick={() => setEditRoomImage('')}
+                      className="text-[11px] text-rose-600 hover:underline font-semibold cursor-pointer"
+                    >
+                      ล้างรูปภาพ
+                    </button>
+                  )}
+                </div>
+                <input
+                  type="url"
+                  value={editRoomImage}
+                  onChange={(e) => setEditRoomImage(e.target.value)}
+                  placeholder="https://... (ใส่ URL รูปภาพ หรือเว้นว่างได้)"
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 focus:outline-none focus:ring-2 focus:ring-orange-500"
+                />
+                {editRoomImage.trim() && (
+                  <div className="mt-2 rounded-xl border border-gray-200 overflow-hidden h-32 bg-slate-100 flex items-center justify-center relative">
+                    <span className="text-[11px] text-gray-400 absolute pointer-events-none">
+                      ไม่สามารถโหลดรูปภาพจาก URL นี้ได้
+                    </span>
+                    <img
+                      src={editRoomImage.trim()}
+                      alt="Room preview"
+                      className="w-full h-full object-cover relative z-1"
+                      onError={(e) => {
+                        e.currentTarget.style.display = 'none';
+                      }}
+                    />
+                  </div>
+                )}
+              </div>
+
+              <div className="pt-2 flex items-center gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => setEditingRoom(null)}
+                  disabled={isSavingRoomEdit}
+                  className="flex-1 py-2.5 px-4 rounded-xl border border-gray-200 text-gray-700 font-semibold hover:bg-gray-100 transition-colors cursor-pointer disabled:opacity-50"
+                >
+                  ยกเลิก
+                </button>
+                <button
+                  type="submit"
+                  disabled={isSavingRoomEdit}
+                  className="flex-1 py-2.5 px-4 rounded-xl bg-orange-600 hover:bg-orange-700 text-white font-bold shadow-xs transition-all cursor-pointer active:scale-95 disabled:opacity-60 inline-flex items-center justify-center gap-2"
+                >
+                  {isSavingRoomEdit ? (
+                    <>
+                      <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                      <span>กำลังบันทึก...</span>
+                    </>
+                  ) : (
+                    <span>บันทึกการแก้ไข</span>
+                  )}
+                </button>
+              </div>
+            </form>
+          </div>
         </div>
       )}
 

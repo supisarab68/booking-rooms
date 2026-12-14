@@ -27,7 +27,9 @@ import {
   Lock,
   Armchair,
   Minus,
-  ArrowRight
+  ArrowRight,
+  Laptop,
+  Table
 } from 'lucide-react';
 import { Room, Booking } from '../types';
 import CalendarPicker, { formatDateISO, formatDisplayDate } from './CalendarPicker';
@@ -176,14 +178,22 @@ export const checkSlotOccupied = (
   slot: string,
   roomId: string,
   dates: string[],
-  allBookings: Booking[]
+  allBookings: Booking[],
+  customVenueName?: string
 ): { isOccupied: boolean; booking?: Booking; conflictDate?: string } => {
   const slotStartM = parseTimeToMinutes(slot);
   const slotEndM = slotStartM + 30;
 
   for (const b of allBookings) {
     if (b.status === 'cancelled') continue;
-    if (b.roomId !== roomId) continue;
+    if (roomId === 'other') {
+      if (b.roomId !== 'other') continue;
+      if (customVenueName && customVenueName.trim() && b.roomName.trim().toLowerCase() !== customVenueName.trim().toLowerCase()) {
+        continue;
+      }
+    } else if (b.roomId !== roomId) {
+      continue;
+    }
 
     for (const d of dates) {
       if (isBookingOnDateISO(b, d)) {
@@ -207,12 +217,20 @@ export const hasOccupiedBetween = (
   endM: number,
   roomId: string,
   dates: string[],
-  allBookings: Booking[]
+  allBookings: Booking[],
+  customVenueName?: string
 ): boolean => {
   if (endM <= startM) return false;
   for (const b of allBookings) {
     if (b.status === 'cancelled') continue;
-    if (b.roomId !== roomId) continue;
+    if (roomId === 'other') {
+      if (b.roomId !== 'other') continue;
+      if (customVenueName && customVenueName.trim() && b.roomName.trim().toLowerCase() !== customVenueName.trim().toLowerCase()) {
+        continue;
+      }
+    } else if (b.roomId !== roomId) {
+      continue;
+    }
 
     for (const d of dates) {
       if (isBookingOnDateISO(b, d)) {
@@ -233,7 +251,8 @@ export const hasOccupiedBetween = (
 export const getAvailableBlocks = (
   roomId: string,
   dates: string[],
-  allBookings: Booking[]
+  allBookings: Booking[],
+  customVenueName?: string
 ): { start: string; end: string; durationText: string; minutes: number }[] => {
   const blocks: { start: string; end: string; durationText: string; minutes: number }[] = [];
   let currentStart: string | null = null;
@@ -241,7 +260,7 @@ export const getAvailableBlocks = (
 
   for (let i = 0; i < TIME_SLOTS.length; i++) {
     const slot = TIME_SLOTS[i];
-    const isOccupied = checkSlotOccupied(slot, roomId, dates, allBookings).isOccupied;
+    const isOccupied = checkSlotOccupied(slot, roomId, dates, allBookings, customVenueName).isOccupied;
 
     if (!isOccupied) {
       if (!currentStart) {
@@ -314,7 +333,7 @@ export interface FacilityItem {
   id: string;
   name: string;
   thaiLabel: string;
-  desc: string;
+  desc?: string;
   icon: React.ComponentType<{ className?: string }>;
   hasQuantity?: boolean;
   unit?: string;
@@ -324,30 +343,42 @@ export interface FacilityItem {
 export const FACILITY_ITEMS: FacilityItem[] = [
   {
     id: 'sound-mic',
-    name: 'ไมโครโฟนและระบบเสียง',
-    thaiLabel: 'Microphone & Sound System',
-    desc: 'ไมโครโฟนไร้สายและลำโพงขยายเสียงในห้องประชุม',
+    name: 'ระบบเครื่องเสียงสำหรับกิจกรรมกลางแจ้ง หรือ ติดตั้งในห้องกิจกรรม',
+    thaiLabel: 'Audio Systems for Outdoor Events or Indoor Activity Rooms',
     icon: Sparkles,
   },
   {
     id: 'projector',
-    name: 'โปรเจคเตอร์ / จอภาพ',
-    thaiLabel: 'Projector & Display Screen',
-    desc: 'เครื่องฉายโปรเจคเตอร์และจอภาพสำหรับการนำเสนอ',
+    name: 'โปรเจคเตอร์',
+    thaiLabel: 'Projector',
     icon: Tv,
   },
   {
     id: 'cables',
     name: 'สายต่อจอ HDMI / ปลั๊กพ่วง',
     thaiLabel: 'HDMI Cable & Power Extension',
-    desc: 'สายแปลงสัญญาณและรางปลั๊กไฟต่อพ่วง',
     icon: Wifi,
+  },
+  {
+    id: 'laptop-pc',
+    name: 'โน้ตบุ๊ก / คอมพิวเตอร์ตั้งโต๊ะ',
+    thaiLabel: 'Laptop / Desktop PC',
+    icon: Laptop,
+  },
+  {
+    id: 'white-tables',
+    name: 'โต๊ะหน้าขาว',
+    thaiLabel: 'Folding White Tables',
+    icon: Table,
+    hasQuantity: true,
+    unit: 'ตัว',
+    defaultQty: 1,
+
   },
   {
     id: 'extra-chairs',
     name: 'เก้าอี้เสริม (Extra Chairs)',
     thaiLabel: 'ระบุจำนวนเก้าอี้ที่ต้องการเพิ่มเติม',
-    desc: 'จัดเตรียมเก้าอี้เสริมเพิ่มเติมสำหรับผู้เข้าร่วมประชุม',
     icon: Armchair,
     hasQuantity: true,
     unit: 'ตัว',
@@ -375,6 +406,8 @@ export const NAME_PREFIXES = [
 export const BOOKER_POSITIONS = [
   'ครู (Teacher)',
   'เจ้าหน้าที่ / บุคลากร (Staff / Personnel)',
+
+  'ผู้บริหาร (Executive)',
   'Other / อื่นๆ'
 ];
 
@@ -398,6 +431,10 @@ export const BookRoomPage: React.FC<BookRoomPageProps> = ({
     return selectedRoomId || (rooms.length > 0 ? rooms[0].id : '1');
   });
 
+  // สถานที่อื่นๆ ที่ผู้ใช้ระบุเอง (Custom Room / Venue)
+  const [customRoomName, setCustomRoomName] = useState('');
+  const [customRoomLocation, setCustomRoomLocation] = useState('');
+
   React.useEffect(() => {
     if (selectedRoomId) {
       setCurrentRoomId(selectedRoomId);
@@ -406,14 +443,31 @@ export const BookRoomPage: React.FC<BookRoomPageProps> = ({
     }
   }, [selectedRoomId, rooms, currentRoomId]);
 
-  const selectedRoom = rooms.find((r) => r.id === currentRoomId) || rooms[0] || {
-    id: '1',
-    name: 'ห้องประชุม',
-    location: 'คชาธาร1',
-    status: 'available',
-    amenities: [],
-    image: '',
-  };
+  const selectedRoom: Room = useMemo(() => {
+    if (currentRoomId === 'other') {
+      return {
+        id: 'other',
+        name: customRoomName.trim() || 'สถานที่อื่นๆ (ระบุเอง)',
+        location: customRoomLocation.trim() || 'สถานที่อื่นๆ',
+        status: 'available',
+        amenities: [],
+        image: '',
+        description: 'สถานที่อื่นๆ ที่ระบุโดยผู้ขอจอง',
+      };
+    }
+    return (
+      rooms.find((r) => r.id === currentRoomId) ||
+   
+      rooms[0] || {
+        id: '1',
+        name: 'ห้องประชุม',
+        location: 'คชาธาร1',
+        status: 'available',
+        amenities: [],
+        image: '',
+      }
+    );
+  }, [currentRoomId, customRoomName, customRoomLocation, rooms]);
 
   const getEarliestDate = () => {
     const d = new Date();
@@ -437,6 +491,7 @@ export const BookRoomPage: React.FC<BookRoomPageProps> = ({
   const [customFacility, setCustomFacility] = useState('');
   const [facilityQuantities, setFacilityQuantities] = useState<Record<string, number>>({
     'extra-chairs': 5,
+    'white-tables': 1,
   });
   const [notes, setNotes] = useState('');
 
@@ -489,7 +544,14 @@ export const BookRoomPage: React.FC<BookRoomPageProps> = ({
 
     for (const b of bookings) {
       if (b.status === 'cancelled') continue;
-      if (b.roomId !== selectedRoom.id) continue;
+      if (selectedRoom.id === 'other') {
+        if (b.roomId !== 'other') continue;
+        if (customRoomName.trim() && b.roomName.trim().toLowerCase() !== customRoomName.trim().toLowerCase()) {
+          continue;
+        }
+      } else if (b.roomId !== selectedRoom.id) {
+        continue;
+      }
 
       for (const d of selectedDates) {
         if (isBookingOnDateISO(b, d)) {
@@ -507,33 +569,34 @@ export const BookRoomPage: React.FC<BookRoomPageProps> = ({
       }
     }
     return { hasConflict: false, reason: '', booking: null };
-  }, [startTime, endTime, selectedDates, selectedRoom.id, bookings]);
+  }, [startTime, endTime, selectedDates, selectedRoom.id, customRoomName, bookings]);
 
   // Calculated available blocks and count for selected room & dates
   const availableBlocks = useMemo(() => {
-    return getAvailableBlocks(selectedRoom.id, selectedDates, bookings);
-  }, [selectedRoom.id, selectedDates, bookings]);
+    return getAvailableBlocks(selectedRoom.id, selectedDates, bookings, customRoomName);
+  }, [selectedRoom.id, selectedDates, bookings, customRoomName]);
 
   const availableSlotsCount = useMemo(() => {
     return TIME_SLOTS.filter(
-      (s) => !checkSlotOccupied(s, selectedRoom.id, selectedDates, bookings).isOccupied
+      (s) => !checkSlotOccupied(s, selectedRoom.id, selectedDates, bookings, customRoomName).isOccupied
     ).length;
-  }, [selectedRoom.id, selectedDates, bookings]);
+  }, [selectedRoom.id, selectedDates, bookings, customRoomName]);
 
   // When selectedDates or room changes, check if the current range is occupied, find next available if so
   useEffect(() => {
-    const isStartOccupied = checkSlotOccupied(startTime, selectedRoom.id, selectedDates, bookings).isOccupied;
+    const isStartOccupied = checkSlotOccupied(startTime, selectedRoom.id, selectedDates, bookings, customRoomName).isOccupied;
     const isConflict = hasOccupiedBetween(
       parseTimeToMinutes(startTime),
       parseTimeToMinutes(endTime),
       selectedRoom.id,
       selectedDates,
-      bookings
+      bookings,
+      customRoomName
     );
 
     if (isStartOccupied || isConflict) {
       const firstAvail = TIME_SLOTS.find(
-        (s) => !checkSlotOccupied(s, selectedRoom.id, selectedDates, bookings).isOccupied
+        (s) => !checkSlotOccupied(s, selectedRoom.id, selectedDates, bookings, customRoomName).isOccupied
       );
       if (firstAvail) {
         setStartTime(firstAvail);
@@ -542,7 +605,7 @@ export const BookRoomPage: React.FC<BookRoomPageProps> = ({
         const preferEndM = Math.min(maxEndM, availM + 60);
         const minEndM = Math.min(maxEndM, availM + 30);
 
-        if (!hasOccupiedBetween(availM, preferEndM, selectedRoom.id, selectedDates, bookings)) {
+        if (!hasOccupiedBetween(availM, preferEndM, selectedRoom.id, selectedDates, bookings, customRoomName)) {
           setEndTime(minutesToTime24(preferEndM));
         } else {
           setEndTime(minutesToTime24(minEndM));
@@ -550,11 +613,11 @@ export const BookRoomPage: React.FC<BookRoomPageProps> = ({
         setActiveTimeField('start');
       }
     }
-  }, [selectedDates, selectedRoom.id, bookings]);
+  }, [selectedDates, selectedRoom.id, customRoomName, bookings]);
 
   // Handle slot clicking (Start to End range selection)
   const handleSlotClick = (slot: string) => {
-    const occ = checkSlotOccupied(slot, selectedRoom.id, selectedDates, bookings);
+    const occ = checkSlotOccupied(slot, selectedRoom.id, selectedDates, bookings, customRoomName);
     const slotM = parseTimeToMinutes(slot);
     const startM = parseTimeToMinutes(startTime);
     const maxEndM = parseTimeToMinutes(TIME_SLOTS[TIME_SLOTS.length - 1]);
@@ -562,7 +625,7 @@ export const BookRoomPage: React.FC<BookRoomPageProps> = ({
     // Mode: When selecting End Time
     if (activeTimeField === 'end') {
       if (slotM > startM) {
-        if (!hasOccupiedBetween(startM, slotM, selectedRoom.id, selectedDates, bookings)) {
+        if (!hasOccupiedBetween(startM, slotM, selectedRoom.id, selectedDates, bookings, customRoomName)) {
           setEndTime(slot);
           setActiveTimeField('start'); // Completed selection cycle
           if (errorMsg) setErrorMsg('');
@@ -575,7 +638,7 @@ export const BookRoomPage: React.FC<BookRoomPageProps> = ({
         // Clicked same slot -> 30-minute booking
         const end30M = Math.min(maxEndM, startM + 30);
         const end30Str = minutesToTime24(end30M);
-        if (!hasOccupiedBetween(startM, end30M, selectedRoom.id, selectedDates, bookings)) {
+        if (!hasOccupiedBetween(startM, end30M, selectedRoom.id, selectedDates, bookings, customRoomName)) {
           setEndTime(end30Str);
           setActiveTimeField('start');
           if (errorMsg) setErrorMsg('');
@@ -587,7 +650,7 @@ export const BookRoomPage: React.FC<BookRoomPageProps> = ({
           setStartTime(slot);
           const preferEndM = Math.min(maxEndM, slotM + 60);
           const minEndM = Math.min(maxEndM, slotM + 30);
-          if (!hasOccupiedBetween(slotM, preferEndM, selectedRoom.id, selectedDates, bookings)) {
+          if (!hasOccupiedBetween(slotM, preferEndM, selectedRoom.id, selectedDates, bookings, customRoomName)) {
             setEndTime(minutesToTime24(preferEndM));
           } else {
             setEndTime(minutesToTime24(minEndM));
@@ -623,6 +686,13 @@ export const BookRoomPage: React.FC<BookRoomPageProps> = ({
   const handleRequestConfirm = (e?: React.FormEvent) => {
     if (e) e.preventDefault();
     setHasAttemptedSubmit(true);
+
+    // Venue / Room validation (ถ้าเลือกสถานที่อื่นๆ ต้องระบุชื่อสถานที่)
+    if (currentRoomId === 'other' && !customRoomName.trim()) {
+      setErrorMsg('กรุณาระบุชื่อสถานที่ที่ต้องการจองใช้งาน');
+      document.getElementById('section-venue')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      return;
+    }
 
     // Section 1: Booker Information validation
     if (!organizer.trim()) {
@@ -769,7 +839,7 @@ export const BookRoomPage: React.FC<BookRoomPageProps> = ({
                   <Clock className="w-3.5 h-3.5 text-orange-600 shrink-0" />
                   <span>กดจองสถานที่เมื่อ:</span>
                   <span className="font-bold text-gray-900 bg-orange-50/80 px-2 py-0.5 rounded-md border border-orange-200">
-                    {formatCreatedAtThai(confirmedBooking.createdAt)}
+                    {formatCreatedAtThai(confirmedBooking.createdAt, confirmedBooking.date, confirmedBooking.startTime)}
                   </span>
                 </div>
               </div>
@@ -908,12 +978,12 @@ export const BookRoomPage: React.FC<BookRoomPageProps> = ({
             <h1 className="text-3xl font-extrabold text-gray-900 tracking-tight">
               Reserve a Conference Room
             </h1>
-            <div className="flex items-center gap-2 text-gray-500 text-sm mt-1.5">
-              <span>จองห้องประชุม:</span>
+            <div className="flex items-center gap-2 text-gray-500 text-sm mt-1.5 flex-wrap">
+              <span>สถานที่ที่เลือก:</span>
               <span className="inline-flex items-center gap-1.5 font-bold text-orange-600 bg-orange-50 px-2.5 py-0.5 rounded-lg border border-orange-200">
                 <Building2 className="w-3.5 h-3.5" />
                 {selectedRoom.name}
-                {selectedRoom.location ? ` (${selectedRoom.location})` : ''}
+                {selectedRoom.location && selectedRoom.location !== selectedRoom.name ? ` (${selectedRoom.location})` : ''}
               </span>
             </div>
           </div>
@@ -928,11 +998,116 @@ export const BookRoomPage: React.FC<BookRoomPageProps> = ({
       {/* Booking Form Details */}
       <form onSubmit={handleRequestConfirm} className="space-y-8">
 
-          {/* Section 1: Booker Information (ใส่ชื่อผู้จอง) */}
-          <div id="section-1" className="bg-white rounded-2xl border border-gray-200/90 p-6 shadow-xs space-y-4">
+        {/* Section 1: Venue Selector (เลือกห้องประชุมหรือสถานที่) */}
+        <div id="section-venue" className="bg-white rounded-2xl border border-gray-200/90 p-5 sm:p-6 shadow-xs space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-gray-100">
             <div>
               <h2 className="text-base font-bold text-gray-900 flex items-center gap-2">
                 <span className="w-6 h-6 rounded-full bg-orange-50 text-orange-600 inline-flex items-center justify-center text-xs font-bold">1</span>
+                <span>เลือกสถานที่ / ห้องประชุม (Select Room / Venue)</span>
+                <span className="text-rose-500 font-bold">*</span>
+              </h2>
+              <p className="text-xs text-gray-500 ml-8">
+                เลือกห้องประชุมที่มีในระบบ หรือเลือก "สถานที่อื่นๆ" เพื่อระบุสถานที่ที่ต้องการใช้งานได้เอง
+              </p>
+            </div>
+
+            {currentRoomId === 'other' ? (
+              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-50 text-amber-800 text-xs font-bold border border-amber-300 self-start sm:self-auto">
+                <Sparkles className="w-3.5 h-3.5 text-amber-600" />
+                <span>ระบุสถานที่เอง</span>
+              </span>
+            ) : (
+              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-orange-50 text-orange-800 text-xs font-semibold border border-orange-200 self-start sm:self-auto">
+                <Building2 className="w-3.5 h-3.5 text-orange-600" />
+                <span>{selectedRoom.name}</span>
+              </span>
+            )}
+          </div>
+
+          <div className="space-y-4">
+            {/* Room Selector Dropdown */}
+            <div>
+              <label htmlFor="venue-select" className="block text-xs font-bold text-gray-700 uppercase tracking-wider mb-1.5 flex items-center gap-1.5">
+                <Building2 className="w-3.5 h-3.5 text-orange-600" />
+                <span>เลือกสถานที่ / ห้องประชุม <span className="text-rose-500">*</span></span>
+              </label>
+              <div className="relative">
+                <select
+                  id="venue-select"
+                  value={currentRoomId}
+                  onChange={(e) => {
+                    setCurrentRoomId(e.target.value);
+                    if (errorMsg) setErrorMsg('');
+                  }}
+                  className="w-full px-4 py-3 rounded-xl border border-gray-200 focus:outline-none focus:ring-2 focus:ring-orange-500 focus:border-orange-500 text-sm bg-white text-gray-900 font-semibold appearance-none cursor-pointer pr-10 shadow-2xs"
+                >
+                  {rooms.map((room) => (
+                    <option key={room.id} value={room.id}>
+                      {room.name} {room.location ? `— ${room.location}` : ''}
+                    </option>
+                  ))}
+                  <option value="other">
+                    สถานที่อื่นๆ (ระบุสถานที่เอง / Other Venue)
+                  </option>
+                </select>
+                <div className="pointer-events-none absolute inset-y-0 right-0 flex items-center px-3.5 text-orange-600">
+                  <ChevronDown className="w-4 h-4" />
+                </div>
+              </div>
+            </div>
+
+            {/* Custom Venue Name & Location Input (Shows when 'other' is selected) */}
+            {currentRoomId === 'other' && (
+              <div className="p-4 sm:p-5 rounded-2xl bg-gradient-to-br from-amber-50/70 to-orange-50/50 border border-orange-200 space-y-3.5 animate-in fade-in zoom-in-95 duration-200">
+                <div className="flex items-center gap-2 text-orange-950 font-bold text-xs">
+                  <MapPin className="w-4 h-4 text-orange-600" />
+                  <span>ระบุข้อมูลสถานที่ที่ต้องการจองใช้งาน</span>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                  <div>
+                    <label className="block text-xs font-bold text-gray-800 mb-1 flex items-center gap-1">
+                      <span>ชื่อสถานที่ / ห้อง (Venue Name)</span>
+                      <span className="text-rose-500 font-bold">*</span>
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      value={customRoomName}
+                      onChange={(e) => {
+                        setCustomRoomName(e.target.value);
+                        if (errorMsg) setErrorMsg('');
+                      }}
+                      placeholder="เช่น ลานกิจกรรมกลางแจ้ง, อาคารอเนกประสงค์..."
+                      className="w-full px-3.5 py-2.5 rounded-xl border border-orange-300 bg-white focus:outline-none focus:ring-2 focus:ring-orange-500 text-xs text-gray-900 placeholder:text-gray-400 font-medium shadow-2xs"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-bold text-gray-800 mb-1 flex items-center gap-1">
+                      <span>บริเวณ / ชั้น / ตำแหน่งที่ตั้ง (Location Details)</span>
+                      <span className="text-gray-400 font-normal">(ไม่บังคับ)</span>
+                    </label>
+                    <input
+                      type="text"
+                      value={customRoomLocation}
+                      onChange={(e) => setCustomRoomLocation(e.target.value)}
+                      placeholder="เช่น บริเวณหน้าเสาธง, ชั้น 2 อาคาร 1..."
+                      className="w-full px-3.5 py-2.5 rounded-xl border border-orange-300 bg-white focus:outline-none focus:ring-2 focus:ring-orange-500 text-xs text-gray-900 placeholder:text-gray-400 font-medium shadow-2xs"
+                    />
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+
+          {/* Section 2: Booker Information (ใส่ชื่อผู้จอง) */}
+          <div id="section-1" className="bg-white rounded-2xl border border-gray-200/90 p-6 shadow-xs space-y-4">
+            <div>
+              <h2 className="text-base font-bold text-gray-900 flex items-center gap-2">
+                <span className="w-6 h-6 rounded-full bg-orange-50 text-orange-600 inline-flex items-center justify-center text-xs font-bold">2</span>
                 Booker Information
               </h2>
               <p className="text-xs text-gray-500 ml-8">
@@ -1021,11 +1196,11 @@ export const BookRoomPage: React.FC<BookRoomPageProps> = ({
             </div>
           </div>
 
-          {/* Section 2: Date & Schedule */} 
+          {/* Section 3: Date & Schedule */} 
           <div id="section-2" className="bg-white rounded-2xl border border-gray-200/90 p-4 sm:p-6 shadow-xs space-y-5 sm:space-y-6">
             <div>
               <h2 className="text-base font-bold text-gray-900 flex items-center gap-2">
-                <span className="w-6 h-6 rounded-full bg-orange-50 text-orange-600 inline-flex items-center justify-center text-xs font-bold">2</span>
+                <span className="w-6 h-6 rounded-full bg-orange-50 text-orange-600 inline-flex items-center justify-center text-xs font-bold">3</span>
                 Date & Schedule
               </h2>
               <p className="text-xs text-gray-500 ml-8">
@@ -1260,7 +1435,7 @@ export const BookRoomPage: React.FC<BookRoomPageProps> = ({
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
               <div>
                 <h2 className="text-base font-bold text-gray-900 flex items-center gap-2">
-                  <span className="w-6 h-6 rounded-full bg-orange-50 text-orange-600 inline-flex items-center justify-center text-xs font-bold">3</span>
+                  <span className="w-6 h-6 rounded-full bg-orange-50 text-orange-600 inline-flex items-center justify-center text-xs font-bold">4</span>
                   <span>หัวข้อและวัตถุประสงค์การประชุม (Meeting Title & Category)</span>
                   <span className="text-rose-500 font-bold">*</span>
                 </h2>
@@ -1347,7 +1522,7 @@ export const BookRoomPage: React.FC<BookRoomPageProps> = ({
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
               <div>
                 <h2 className="text-base font-bold text-gray-900 flex items-center gap-2">
-                  <span className="w-6 h-6 rounded-full bg-orange-50 text-orange-600 inline-flex items-center justify-center text-xs font-bold">4</span>
+                  <span className="w-6 h-6 rounded-full bg-orange-50 text-orange-600 inline-flex items-center justify-center text-xs font-bold">5</span>
                   <span>Facility & Equipment</span>
                   <span className="text-rose-500 font-bold">*</span>
                 </h2>
@@ -1493,9 +1668,11 @@ export const BookRoomPage: React.FC<BookRoomPageProps> = ({
                                   <div className="text-[11px] font-medium text-orange-700/80">
                                     {item.thaiLabel}
                                   </div>
-                                  <p className="text-[11px] text-gray-500 mt-0.5 line-clamp-1">
-                                    {item.desc}
-                                  </p>
+                                  {item.desc && (
+                                    <p className="text-[11px] text-gray-500 mt-0.5 line-clamp-1">
+                                      {item.desc}
+                                    </p>
+                                  )}
                                 </div>
                               </div>
 
@@ -1639,11 +1816,11 @@ export const BookRoomPage: React.FC<BookRoomPageProps> = ({
             </div>
           </div>
 
-          {/* Section 5: Special Requests / Facility Notes */}
+          {/* Section 6: Special Requests / Facility Notes */}
           <div className="bg-white rounded-2xl border border-gray-200/90 p-6 shadow-xs space-y-3">
             <div>
               <h2 className="text-base font-bold text-gray-900 flex items-center gap-2">
-                <span className="w-6 h-6 rounded-full bg-orange-50 text-orange-600 inline-flex items-center justify-center text-xs font-bold">5</span>
+                <span className="w-6 h-6 rounded-full bg-orange-50 text-orange-600 inline-flex items-center justify-center text-xs font-bold">6</span>
                 ข้อความหรือคำขอพิเศษเพิ่มเติม (Special Instructions)
               </h2>
               <p className="text-xs text-gray-500 ml-8">
@@ -1795,7 +1972,7 @@ export const BookRoomPage: React.FC<BookRoomPageProps> = ({
                   เวลาส่งคำขอจอง
                 </span>
                 <span className="font-semibold text-gray-800 bg-white px-2 py-0.5 rounded border border-orange-200">
-                  {formatCreatedAtThai(new Date().toISOString())}
+                  {formatCreatedAtThai(new Date().toISOString(), quickDateLabel, startTime)}
                 </span>
               </div>
 
