@@ -411,11 +411,14 @@ export const BOOKER_POSITIONS = [
   'Other / อื่นๆ'
 ];
 
+export const OTHER_PURPOSE_TAG = 'วัตถุประสงค์อื่นๆ';
+
 export const MEETING_TAGS = [
   'การประชุมงาน / วางแผน',
   'การเรียนการสอน / อบรม',
   'จัดกิจกรรม / สัมมนา',
   'การนำเสนองาน / ตรวจประเมิน',
+  OTHER_PURPOSE_TAG,
 ];
 
 export const BookRoomPage: React.FC<BookRoomPageProps> = ({
@@ -517,7 +520,10 @@ export const BookRoomPage: React.FC<BookRoomPageProps> = ({
 
   // Single-Selector State: Meeting Category / Purpose
   const [selectedTag, setSelectedTag] = useState<string>('');
+  const [customPurpose, setCustomPurpose] = useState<string>('');
   const [hasAttemptedSubmit, setHasAttemptedSubmit] = useState(false);
+
+  const resolvedPurpose = selectedTag === OTHER_PURPOSE_TAG ? customPurpose.trim() : selectedTag;
 
   const handleSelectTag = (tag: string) => {
     setSelectedTag(tag);
@@ -715,7 +721,13 @@ export const BookRoomPage: React.FC<BookRoomPageProps> = ({
 
     // Section 3: Meeting Category & Purpose validation (บังคับให้เลือก option)
     if (!selectedTag) {
-      setErrorMsg('กรุณาเลือกประเภทวัตถุประสงค์การประชุมใน Section 3 (จำเป็นต้องเลือก)');
+      setErrorMsg('กรุณาเลือกประเภทวัตถุประสงค์การประชุมในหัวข้อ 4 (จำเป็นต้องเลือก)');
+      document.getElementById('section-3')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      return;
+    }
+
+    if (selectedTag === OTHER_PURPOSE_TAG && !customPurpose.trim()) {
+      setErrorMsg('กรุณาระบุวัตถุประสงค์อื่นๆ ที่ต้องการใช้งานในหัวข้อ 4');
       document.getElementById('section-3')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
       return;
     }
@@ -757,7 +769,7 @@ export const BookRoomPage: React.FC<BookRoomPageProps> = ({
       roomName: selectedRoom.name,
       roomLocation: selectedRoom.location,
       meetingTitle: meetingTitle.trim() || selectedRoom.name,
-      meetingPurpose: selectedTag || 'การประชุมทั่วไป',
+      meetingPurpose: resolvedPurpose || 'การประชุมทั่วไป',
       prefix: prefix || '',
       organizer: finalPosition ? `${cleanName} (${finalPosition})` : cleanName,
       bookerPosition: finalPosition,
@@ -1427,7 +1439,7 @@ export const BookRoomPage: React.FC<BookRoomPageProps> = ({
           <div
             id="section-3"
             className={`bg-white rounded-2xl border p-6 shadow-xs space-y-4 transition-all ${
-              hasAttemptedSubmit && !selectedTag
+              hasAttemptedSubmit && (!selectedTag || (selectedTag === OTHER_PURPOSE_TAG && !customPurpose.trim()))
                 ? 'border-rose-400 ring-2 ring-rose-500/20'
                 : 'border-gray-200/90'
             }`}
@@ -1466,10 +1478,14 @@ export const BookRoomPage: React.FC<BookRoomPageProps> = ({
                 <span className="text-rose-500">*</span>
               </label>
 
-              {hasAttemptedSubmit && !selectedTag && (
+              {hasAttemptedSubmit && (!selectedTag || (selectedTag === OTHER_PURPOSE_TAG && !customPurpose.trim())) && (
                 <div className="p-2.5 rounded-xl bg-rose-50 border border-rose-200 text-xs font-semibold text-rose-700 flex items-center gap-2 animate-in fade-in">
                   <AlertCircle className="w-4 h-4 shrink-0 text-rose-600" />
-                  <span>กรุณาเลือกประเภทวัตถุประสงค์การประชุม 1 รายการเพื่อดำเนินการต่อ</span>
+                  <span>
+                    {!selectedTag
+                      ? 'กรุณาเลือกประเภทวัตถุประสงค์การประชุม 1 รายการเพื่อดำเนินการต่อ'
+                      : 'กรุณาระบุวัตถุประสงค์อื่นๆ ที่ต้องการ'}
+                  </span>
                 </div>
               )}
 
@@ -1506,7 +1522,29 @@ export const BookRoomPage: React.FC<BookRoomPageProps> = ({
                     </button>
                   );
                 })}
-              </div>             
+              </div>
+
+              {selectedTag === OTHER_PURPOSE_TAG && (
+                <div className="mt-2 p-3.5 rounded-xl bg-orange-50/70 border border-orange-200 space-y-2 animate-in fade-in duration-150">
+                  <label className="block text-xs font-bold text-gray-800">
+                    ระบุวัตถุประสงค์อื่นๆ <span className="text-rose-500">*</span>
+                  </label>
+                  <input
+                    type="text"
+                    value={customPurpose}
+                    onChange={(e) => {
+                      setCustomPurpose(e.target.value);
+                      if (errorMsg) setErrorMsg('');
+                    }}
+                    placeholder="เช่น จัดสอบ, รับรองแขก, ประชุมผู้ปกครอง, บันทึกเทป..."
+                    className={`w-full px-3.5 py-2.5 rounded-xl border text-xs bg-white focus:outline-none focus:ring-2 focus:ring-orange-500 font-medium text-gray-900 ${
+                      hasAttemptedSubmit && !customPurpose.trim()
+                        ? 'border-rose-400 ring-2 ring-rose-500/20'
+                        : 'border-orange-200'
+                    }`}
+                  />
+                </div>
+              )}
             </div>
           </div>
 
@@ -1962,7 +2000,7 @@ export const BookRoomPage: React.FC<BookRoomPageProps> = ({
                   หัวข้อ / ประเภท
                 </span>
                 <span className="font-bold text-gray-900">
-                  {meetingTitle.trim() || selectedTag || 'การจองห้อง'}
+                  {meetingTitle.trim() || resolvedPurpose || 'การจองห้อง'}
                 </span>
               </div>
 
