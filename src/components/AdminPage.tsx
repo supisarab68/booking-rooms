@@ -14,53 +14,45 @@ import {
   Clock3,
   XCircle,
   Search,
-  Filter,
   Plus,
   Trash2,
   Check,
   X,
   RefreshCw,
-  ExternalLink,
-  ArrowLeft,
   ArrowRight,
   Wrench,
-  Copy,
   CheckCheck,
   Lock,
-  LogOut,
   KeyRound,
   Eye,
   EyeOff,
-  FileSpreadsheet,
+  Server,
   Link2,
   Code2,
-  Sparkles,
   ArrowUpDown,
   RotateCcw,
   Pencil,
   Image as ImageIcon
 } from 'lucide-react';
-import { Room, Booking, NavItemKey, AdminRole } from '../types';
+import { Room, Booking, AdminRole } from '../types';
 import {
-  getGoogleScriptUrl,
-  setGoogleScriptUrl,
-  testGoogleSheetsConnection,
-  fetchRoomsFromSheet,
-  fetchBookingsFromSheet,
-  updateBookingStatusInSheet,
-  deleteBookingFromSheet,
-  saveRoomToSheet,
-  updateRoomInSheet,
-  deleteRoomFromSheet,
+  getApiBaseUrl,
+  setApiBaseUrl,
+  testServerConnection,
+  fetchRooms,
+  fetchBookings,
+  updateBookingStatus,
+  deleteBooking,
+  saveRoom,
+  updateRoom,
+  deleteRoom,
   setCachedRooms,
-  GOOGLE_APPS_SCRIPT_CODE,
   isBookingInPast,
   parseTimeToMinutes,
   parseBookingDateToTimestamp,
-  isBookingOnDateISO,
   extractBookingDateParts,
   formatCreatedAtThai
-} from '../services/googleSheetsApi';
+} from '../services/api';
 
 export interface AdminPageProps {
   rooms: Room[];
@@ -68,11 +60,9 @@ export interface AdminPageProps {
   bookings: Booking[];
   onUpdateBookings: (bookings: Booking[]) => void;
   onBackToRooms: () => void;
-  onNavigateTab: (tab: NavItemKey) => void;
   isAdminAuthenticated?: boolean;
   adminRole?: AdminRole;
   onLogin?: (role: AdminRole) => void;
-  onLogout?: () => void;
 }
 
 type AdminSubTab = 'overview' | 'approvals' | 'bookings' | 'rooms' | 'backend';
@@ -83,11 +73,9 @@ export const AdminPage: React.FC<AdminPageProps> = ({
   bookings,
   onUpdateBookings,
   onBackToRooms,
-  onNavigateTab,
   isAdminAuthenticated = false,
   adminRole = 'manager',
   onLogin,
-  onLogout,
 }) => {
   const [activeSubTab, setActiveSubTab] = useState<AdminSubTab>('overview');
 
@@ -237,41 +225,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({
     return counts;
   }, [rooms, bookings]);
 
-  const isTodayFiltered = useMemo(() => {
-    const now = new Date();
-    return (
-      filterYear === String(now.getFullYear()) &&
-      filterMonth === String(now.getMonth() + 1) &&
-      filterDay === String(now.getDate())
-    );
-  }, [filterYear, filterMonth, filterDay]);
-
-  const isTomorrowFiltered = useMemo(() => {
-    const tm = new Date();
-    tm.setDate(tm.getDate() + 1);
-    return (
-      filterYear === String(tm.getFullYear()) &&
-      filterMonth === String(tm.getMonth() + 1) &&
-      filterDay === String(tm.getDate())
-    );
-  }, [filterYear, filterMonth, filterDay]);
-
   const isDateFilterActive = filterYear !== 'all' || filterMonth !== 'all' || filterDay !== 'all';
-
-  const handleSetFilterToday = () => {
-    const now = new Date();
-    setFilterYear(String(now.getFullYear()));
-    setFilterMonth(String(now.getMonth() + 1));
-    setFilterDay(String(now.getDate()));
-  };
-
-  const handleSetFilterTomorrow = () => {
-    const tm = new Date();
-    tm.setDate(tm.getDate() + 1);
-    setFilterYear(String(tm.getFullYear()));
-    setFilterMonth(String(tm.getMonth() + 1));
-    setFilterDay(String(tm.getDate()));
-  };
 
   const handleClearDateFilter = () => {
     setFilterYear('all');
@@ -311,23 +265,19 @@ export const AdminPage: React.FC<AdminPageProps> = ({
     return raw;
   };
 
-  // Google Sheets Backend State
-  const [scriptUrl, setScriptUrl] = useState<string>(() => getGoogleScriptUrl());
+  // Server REST API Backend State
+  const [apiUrl, setApiUrl] = useState<string>(() => getApiBaseUrl());
   const [urlSaved, setUrlSaved] = useState(false);
   const [connectionStatus, setConnectionStatus] = useState<'idle' | 'testing' | 'online' | 'offline'>('idle');
-  const [connectionLatency, setConnectionLatency] = useState<number | null>(null);
-  const [apiEndpoint, setApiEndpoint] = useState<string>('ping');
+  const [apiEndpoint, setApiEndpoint] = useState<string>('health');
   const [apiResponse, setApiResponse] = useState<string>('');
   const [apiStatusCode, setApiStatusCode] = useState<number | null>(null);
-  const [copiedScript, setCopiedScript] = useState(false);
-  const [showScriptPreview, setShowScriptPreview] = useState(false);
   const [isSyncing, setIsSyncing] = useState(false);
 
   // New room modal
   const [showAddRoomModal, setShowAddRoomModal] = useState(false);
   const [newRoomName, setNewRoomName] = useState('');
   const [newRoomLocation, setNewRoomLocation] = useState('');
-  const [newRoomAmenities, setNewRoomAmenities] = useState('4K Display, Polycom Video, Whiteboard');
   const [newRoomImage, setNewRoomImage] = useState('');
 
   // Edit room modal states
@@ -338,37 +288,33 @@ export const AdminPage: React.FC<AdminPageProps> = ({
   const [isSavingRoomEdit, setIsSavingRoomEdit] = useState(false);
   const [roomSaveNotice, setRoomSaveNotice] = useState<{ type: 'success' | 'warning'; text: string } | null>(null);
 
-  // Auto-check Google Sheets connection when Admin page loads
+  // Auto-check Server API connection when Admin page loads
   useEffect(() => {
     handleTestConnection();
   }, []);
 
-  // Google Sheets connection test
+  // Server REST API connection test
   const handleTestConnection = async (urlToTest?: string) => {
-    const targetUrl = (urlToTest ?? scriptUrl).trim();
+    const targetUrl = (urlToTest ?? apiUrl).trim().replace(/\/+$/, '');
     setConnectionStatus('testing');
-    setApiEndpoint('ping');
+    setApiEndpoint('health');
 
     if (!targetUrl) {
       setConnectionStatus('offline');
       setApiStatusCode(null);
-      setConnectionLatency(null);
       setApiResponse(
-        '⚠️ ยังไม่ได้ระบุ Google Apps Script Web App URL\n\n' +
-        'ระบบกำลังทำงานในโหมดจำลอง (Local Fallback)\n' +
-        'วิธีเชื่อมต่อกับ Google Sheets จริง:\n' +
-        '1. สร้าง Google Sheet และไปที่เมนู Extensions > Apps Script\n' +
-        '2. วางโค้ด Code.gs (กดปุ่มคัดลอกด้านล่างได้ทันที)\n' +
-        '3. กด Deploy > New deployment > Web app > Anyone\n' +
-        '4. นำ Web App URL มาใส่ในช่องด้านบน แล้วกด "บันทึกและเชื่อมต่อ"'
+        '⚠️ ยังไม่ได้ระบุ Server API URL\n\n' +
+        'ระบบกำลังทำงานด้วยข้อมูลแคชในเบราว์เซอร์ (Local Cache)\n' +
+        'วิธีเชื่อมต่อกับ Server Database:\n' +
+        '1. ตั้งค่า VITE_API_BASE_URL ในไฟล์ .env (เช่น https://api.your-server.com/api หรือ /api)\n' +
+        '2. หรือกรอก Base URL ของ Server ในช่องด้านบนแล้วกด "บันทึกและเชื่อมต่อ"'
       );
       return;
     }
 
-    setApiResponse('กำลังทดสอบเชื่อมต่อไปยัง ' + targetUrl + ' ...');
-    const res = await testGoogleSheetsConnection(targetUrl);
+    setApiResponse('กำลังทดสอบเชื่อมต่อไปยัง ' + targetUrl + '/health ...');
+    const res = await testServerConnection(targetUrl);
     setApiStatusCode(res.statusCode ?? (res.ok ? 200 : null));
-    setConnectionLatency(res.latencyMs ?? null);
 
     if (res.ok) {
       setConnectionStatus('online');
@@ -376,31 +322,29 @@ export const AdminPage: React.FC<AdminPageProps> = ({
     } else {
       setConnectionStatus('offline');
       setApiResponse(
-        `❌ ไม่สามารถเชื่อมต่อกับ Google Sheets Web App ได้\n\n` +
+        `❌ ไม่สามารถเชื่อมต่อกับ Server API ได้\n\n` +
         `สาเหตุ: ${res.message}\n\n` +
-        `วิธีแก้ไข:\n` +
-        `1. ตรวจสอบว่าในหน้า Deploy ได้ตั้งค่า "Who has access (ใครมีสิทธิ์เข้าถึง)" เป็น "Anyone (ทุกคน)" หรือไม่\n` +
-        `2. ตรวจสอบว่า Web App URL ลงท้ายด้วย /exec\n` +
-        `3. กดเข้าไปอ่านคู่มืออย่างละเอียดใน google-apps-script/GOOGLE_SHEET_SETUP.md`
+        `คำแนะนำสำหรับทีม Server:\n` +
+        `1. ตรวจสอบว่า Server เปิดให้บริการ Endpoint GET ${targetUrl}/health\n` +
+        `2. ตรวจสอบการตั้งค่า CORS และ HTTPS บน Server`
       );
     }
   };
 
-  // บันทึก URL และซิงค์ข้อมูล
+  // บันทึก URL และซิงค์ข้อมูลจาก Server
   const handleSaveUrl = async () => {
-    setGoogleScriptUrl(scriptUrl);
+    setApiBaseUrl(apiUrl);
     setUrlSaved(true);
     setTimeout(() => setUrlSaved(false), 3000);
 
-    await handleTestConnection(scriptUrl);
+    await handleTestConnection(apiUrl);
 
-    // ซิงค์ข้อมูลใหม่จาก Google Sheets
-    if (scriptUrl.trim()) {
+    if (apiUrl.trim()) {
       setIsSyncing(true);
       try {
         const [syncedRooms, syncedBookings] = await Promise.all([
-          fetchRoomsFromSheet(),
-          fetchBookingsFromSheet()
+          fetchRooms(),
+          fetchBookings()
         ]);
         if (Array.isArray(syncedRooms)) {
           onUpdateRooms(syncedRooms);
@@ -416,22 +360,20 @@ export const AdminPage: React.FC<AdminPageProps> = ({
     }
   };
 
-  // ทดสอบ Endpoint ต่างๆ ของ Google Sheets Web App
-  const handleTestEndpoint = async (action: 'ping' | 'getRooms' | 'getBookings' | 'testEmail') => {
-    setApiEndpoint(action);
-    const targetUrl = scriptUrl.trim();
+  // ทดสอบ Endpoint ต่างๆ ของ Server REST API
+  const handleTestEndpoint = async (endpoint: 'health' | 'rooms' | 'bookings') => {
+    setApiEndpoint(endpoint);
+    const targetUrl = apiUrl.trim().replace(/\/+$/, '');
     if (!targetUrl) {
-      setApiResponse('⚠️ กรุณาระบุ Google Sheets Web App URL ก่อนทดสอบ');
+      setApiResponse('⚠️ กรุณาระบุ Server API URL ก่อนทดสอบ');
       return;
     }
 
-    setApiResponse(`กำลังส่งคำขอ action=${action} ไปยัง Google Sheets...`);
+    setApiResponse(`กำลังส่งคำขอ GET ${targetUrl}/${endpoint} ...`);
     try {
-      const sep = targetUrl.includes('?') ? '&' : '?';
-      const testUrl = `${targetUrl}${sep}action=${action}&_t=${Date.now()}`;
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), 8000);
-      const res = await fetch(testUrl, { signal: controller.signal });
+      const res = await fetch(`${targetUrl}/${endpoint}`, { signal: controller.signal });
       clearTimeout(timer);
 
       setApiStatusCode(res.status);
@@ -443,17 +385,6 @@ export const AdminPage: React.FC<AdminPageProps> = ({
     }
   };
 
-  // คัดลอกโค้ด Apps Script
-  const handleCopyScriptCode = () => {
-    try {
-      navigator.clipboard.writeText(GOOGLE_APPS_SCRIPT_CODE);
-      setCopiedScript(true);
-      setTimeout(() => setCopiedScript(false), 2500);
-    } catch {
-      // fallback
-    }
-  };
-
   // Status counters
   const totalBookings = bookings.length;
   const pendingBookings = bookings.filter((b) => b.status === 'pending');
@@ -462,12 +393,12 @@ export const AdminPage: React.FC<AdminPageProps> = ({
   const pastBookings = bookings.filter((b) => b.status === 'confirmed' && isBookingInPast(b.date));
   const upcomingBookings = bookings.filter((b) => b.status === 'confirmed' && !isBookingInPast(b.date));
 
-  // Booking action handlers (อนุมัติ / ปฏิเสธ / ยกเลิก ซิงค์ลง Google Sheets ทันที)
+  // Booking action handlers (อนุมัติ / ปฏิเสธ / ยกเลิก ซิงค์ลง Server API ทันที)
   const handleApproveBooking = async (bookingId: string) => {
     onUpdateBookings(
       bookings.map((b) => (b.id === bookingId ? { ...b, status: 'confirmed' } : b))
     );
-    await updateBookingStatusInSheet(bookingId, 'confirmed');
+    await updateBookingStatus(bookingId, 'confirmed');
   };
 
   const handleRejectBooking = async (bookingId: string) => {
@@ -475,7 +406,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({
       onUpdateBookings(
         bookings.map((b) => (b.id === bookingId ? { ...b, status: 'cancelled' } : b))
       );
-      await updateBookingStatusInSheet(bookingId, 'cancelled');
+      await updateBookingStatus(bookingId, 'cancelled');
     }
   };
 
@@ -484,7 +415,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({
       onUpdateBookings(
         bookings.map((b) => (b.id === bookingId ? { ...b, status: 'cancelled' } : b))
       );
-      await updateBookingStatusInSheet(bookingId, 'cancelled');
+      await updateBookingStatus(bookingId, 'cancelled');
     }
   };
 
@@ -492,13 +423,13 @@ export const AdminPage: React.FC<AdminPageProps> = ({
     onUpdateBookings(
       bookings.map((b) => (b.id === bookingId ? { ...b, status: 'confirmed' } : b))
     );
-    await updateBookingStatusInSheet(bookingId, 'confirmed');
+    await updateBookingStatus(bookingId, 'confirmed');
   };
 
   const handleDeleteBooking = async (bookingId: string) => {
     if (window.confirm('คุณต้องการลบรายการจองนี้ออกจากระบบอย่างถาวรหรือไม่?')) {
       onUpdateBookings(bookings.filter((b) => b.id !== bookingId));
-      await deleteBookingFromSheet(bookingId);
+      await deleteBooking(bookingId);
     }
   };
 
@@ -517,11 +448,11 @@ export const AdminPage: React.FC<AdminPageProps> = ({
     setCachedRooms(nextRooms);
 
     if (targetUpdatedRoom) {
-      await updateRoomInSheet(targetUpdatedRoom);
+      await updateRoom(targetUpdatedRoom);
     }
   };
 
-  // Add new room (บันทึกลง Google Sheets ทันที)
+  // Add new room (บันทึกลง Server API ทันที)
   const handleCreateRoom = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newRoomName.trim()) return;
@@ -531,7 +462,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({
       name: newRoomName.trim(),
       location: newRoomLocation.trim() || 'Floor 1, Main Wing',
       status: 'available',
-      amenities: newRoomAmenities.split(',').map((s) => s.trim()).filter(Boolean),
+      amenities: ['4K Display', 'Polycom Video', 'Whiteboard'],
       image: newRoomImage.trim() || '',
       description: 'ห้องประชุมที่ถูกเพิ่มใหม่โดยผู้ดูแลระบบ พร้อมใช้งาน',
     };
@@ -544,7 +475,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({
     setNewRoomImage('');
     setShowAddRoomModal(false);
 
-    await saveRoomToSheet(newRoom);
+    await saveRoom(newRoom);
   };
 
   // เปิด Modal แก้ไขรายละเอียดห้องประชุม (ชื่อ, สถานที่, URL รูปภาพ)
@@ -572,7 +503,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({
     onUpdateRooms(nextRooms);
     setCachedRooms(nextRooms);
 
-    const result = await updateRoomInSheet(updatedRoom);
+    const result = await updateRoom(updatedRoom);
     setIsSavingRoomEdit(false);
     setEditingRoom(null);
 
@@ -584,7 +515,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({
     } else {
       setRoomSaveNotice({
         type: 'warning',
-        text: `บันทึก "${updatedRoom.name}" บนหน้าเว็บแล้ว แต่ Google Sheets ยังไม่อัปเดต (${result.error}) — หากต้องการให้บันทึกถาวรในชีต กรุณาอัปเดตโค้ด Apps Script เวอร์ชันล่าสุดในแท็บตั้งค่าระบบ`,
+        text: `บันทึก "${updatedRoom.name}" บนหน้าเว็บแล้ว แต่ Server Database ยังไม่อัปเดต (${result.error})`,
       });
     }
   };
@@ -599,7 +530,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({
     onUpdateRooms(nextRooms);
     setCachedRooms(nextRooms);
 
-    const result = await deleteRoomFromSheet(room.id);
+    const result = await deleteRoom(room.id);
     if (result.success) {
       setRoomSaveNotice({
         type: 'success',
@@ -608,7 +539,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({
     } else {
       setRoomSaveNotice({
         type: 'warning',
-        text: `ลบ "${room.name}" บนหน้าเว็บแล้ว แต่ Google Sheets ยังไม่ถูกลบ (${result.error}) — หากต้องการให้ลบถาวรในชีต กรุณาอัปเดตโค้ด Apps Script เวอร์ชันล่าสุดในแท็บตั้งค่าระบบ`,
+        text: `ลบ "${room.name}" บนหน้าเว็บแล้ว แต่ Server Database ยังไม่ถูกลบ (${result.error})`,
       });
     }
   };
@@ -875,7 +806,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({
           </h1>
           <p className="text-gray-500 text-sm mt-1">
             {currentRole === 'developer'
-              ? 'จัดการระบบภาพรวม รายการจอง ห้องประชุม และเชื่อมต่อ Google Sheets API / Apps Script'
+              ? 'จัดการระบบภาพรวม รายการจอง ห้องประชุม และเชื่อมต่อ Server REST API / Database'
               : 'ศูนย์กลางการตรวจสอบรายการจอง สถิติ และเปิด-ปิดปรับปรุงห้องประชุมสำหรับเจ้าหน้าที่'}
           </p>
         </div>
@@ -949,8 +880,8 @@ export const AdminPage: React.FC<AdminPageProps> = ({
               : 'text-gray-600 hover:bg-gray-100 hover:text-gray-900'
               }`}
           >
-            <FileSpreadsheet className="w-4 h-4" />
-            <span>ระบบ Google Sheets (Backend)</span>
+            <Server className="w-4 h-4" />
+            <span>ระบบ Server API (Backend)</span>
             <span
               className={`w-2 h-2 rounded-full ${connectionStatus === 'online'
                 ? 'bg-emerald-500'
@@ -1057,12 +988,12 @@ export const AdminPage: React.FC<AdminPageProps> = ({
               </div>
             </div>
 
-            {/* Stat Card 4: Google Sheets (เฉพาะ Developer) หรือ สถานะการซ่อมบำรุง (สำหรับ Admin ทั่วไป) */}
+            {/* Stat Card 4: Server API Backend (เฉพาะ Developer) หรือ สถานะการซ่อมบำรุง (สำหรับ Admin ทั่วไป) */}
             {currentRole === 'developer' ? (
               <div className="bg-white p-5 rounded-2xl border border-gray-200 shadow-xs flex items-center justify-between">
                 <div>
                   <span className="text-xs font-bold text-gray-500 uppercase tracking-wider">
-                    Google Sheets Backend
+                    Server API Backend
                   </span>
                   <div className="text-2xl font-extrabold text-gray-900 mt-1 flex items-center gap-2">
                     {connectionStatus === 'online' ? (
@@ -1075,18 +1006,18 @@ export const AdminPage: React.FC<AdminPageProps> = ({
                     ) : (
                       <span className="text-amber-600 flex items-center gap-1.5 text-lg">
                         <span className="w-2.5 h-2.5 rounded-full bg-amber-500" />
-                        {scriptUrl ? 'Offline' : 'Fallback'}
+                        {apiUrl ? 'Offline' : 'Local Cache'}
                       </span>
                     )}
                   </div>
                   <div className="text-[11px] text-gray-400 font-mono mt-1">
                     {connectionStatus === 'online'
-                      ? (connectionLatency ? `Latency: ${connectionLatency}ms` : 'Ready')
-                      : (scriptUrl ? 'ไม่สามารถติดต่อได้' : 'ข้อมูลจำลองในเครื่อง')}
+                      ? 'Ready'
+                      : (apiUrl ? 'ไม่สามารถติดต่อได้' : 'ยังไม่ได้ตั้งค่า API URL')}
                   </div>
                 </div>
-                <div className="w-12 h-12 rounded-2xl bg-emerald-50 text-emerald-600 flex items-center justify-center border border-emerald-100">
-                  <FileSpreadsheet className="w-6 h-6" />
+                <div className="w-12 h-12 rounded-2xl bg-blue-50 text-blue-600 flex items-center justify-center border border-blue-100">
+                  <Server className="w-6 h-6" />
                 </div>
               </div>
             ) : (
@@ -2036,22 +1967,22 @@ export const AdminPage: React.FC<AdminPageProps> = ({
       )}
 
       {/* ======================================================== */}
-      {/* SUB-TAB 4: ระบบ GOOGLE SHEETS BACKEND (API & DATABASE)   */}
+      {/* SUB-TAB 4: ระบบ SERVER REST API (API & DATABASE)          */}
       {/* เฉพาะ Developer เท่านั้นที่มองเห็นและเข้าถึงได้          */}
       {/* ======================================================== */}
       {activeSubTab === 'backend' && currentRole === 'developer' && (
         <div className="mt-8 space-y-6 animate-in fade-in duration-200">
 
-          {/* Google Sheets Connection Banner */}
+          {/* Server Connection Banner */}
           <div className="bg-white rounded-3xl border border-gray-200 p-6 shadow-xs space-y-5">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
               <div className="flex items-center gap-3.5">
-                <div className="w-12 h-12 rounded-2xl bg-emerald-100 text-emerald-700 flex items-center justify-center border border-emerald-200">
-                  <FileSpreadsheet className="w-6 h-6" />
+                <div className="w-12 h-12 rounded-2xl bg-blue-100 text-blue-700 flex items-center justify-center border border-blue-200">
+                  <Server className="w-6 h-6" />
                 </div>
                 <div>
                   <h3 className="font-extrabold text-gray-900 text-lg flex items-center gap-2">
-                    <span>Google Sheets Backend</span>
+                    <span>Server REST API Backend</span>
                     {connectionStatus === 'online' && (
                       <span className="text-[11px] font-bold text-emerald-700 bg-emerald-100 px-2.5 py-0.5 rounded-full flex items-center gap-1">
                         <CheckCircle2 className="w-3 h-3 text-emerald-600" />
@@ -2067,12 +1998,12 @@ export const AdminPage: React.FC<AdminPageProps> = ({
                     {connectionStatus === 'offline' && (
                       <span className="text-[11px] font-bold text-amber-700 bg-amber-100 px-2.5 py-0.5 rounded-full flex items-center gap-1">
                         <AlertCircle className="w-3 h-3 text-amber-600" />
-                        {scriptUrl ? 'ไม่สามารถเชื่อมต่อได้' : 'โหมดจำลอง (Local Fallback)'}
+                        {apiUrl ? 'ไม่สามารถเชื่อมต่อได้' : 'ยังไม่ได้เชื่อมต่อ Server API'}
                       </span>
                     )}
                   </h3>
                   <p className="text-xs text-gray-500 font-mono mt-0.5">
-                    {scriptUrl ? scriptUrl : 'ยังไม่ได้เชื่อมต่อ Google Apps Script Web App'}
+                    {apiUrl ? apiUrl : 'กรุณาตั้งค่า VITE_API_BASE_URL หรือระบุ URL ด้านล่าง'}
                   </p>
                 </div>
               </div>
@@ -2085,28 +2016,17 @@ export const AdminPage: React.FC<AdminPageProps> = ({
                   className="inline-flex items-center gap-1.5 py-2 px-3.5 rounded-xl text-xs font-bold bg-orange-600 hover:bg-orange-700 text-white transition-all cursor-pointer shadow-xs disabled:opacity-60"
                 >
                   <RefreshCw className={`w-3.5 h-3.5 ${connectionStatus === 'testing' ? 'animate-spin' : ''}`} />
-                  <span>ทดสอบเชื่อมต่อ (Ping)</span>
+                  <span>ทดสอบเชื่อมต่อ (/health)</span>
                 </button>
-
-                <a
-                  href="https://sheets.google.com"
-                  target="_blank"
-                  rel="noreferrer"
-                  className="inline-flex items-center gap-1 py-2 px-3.5 rounded-xl text-xs font-bold text-gray-700 hover:text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 transition-colors"
-                >
-                  <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600" />
-                  <span>เปิด Google Sheets</span>
-                  <ExternalLink className="w-3 h-3 ml-0.5" />
-                </a>
               </div>
             </div>
 
-            {/* Google Apps Script Web App URL Input Form */}
+            {/* Server API Base URL Input Form */}
             <div className="bg-slate-50 border border-slate-200 rounded-2xl p-4 space-y-3">
               <div className="flex items-center justify-between">
                 <label className="text-xs font-bold text-gray-700 flex items-center gap-1.5">
                   <Link2 className="w-4 h-4 text-orange-600" />
-                  <span>Google Apps Script Web App URL (ลงท้ายด้วย /exec):</span>
+                  <span>Server API Base URL (เช่น https://api.your-server.com/api หรือ /api):</span>
                 </label>
                 {urlSaved && (
                   <span className="text-xs font-bold text-emerald-600 flex items-center gap-1">
@@ -2119,9 +2039,9 @@ export const AdminPage: React.FC<AdminPageProps> = ({
               <div className="flex flex-col sm:flex-row gap-2">
                 <input
                   type="text"
-                  value={scriptUrl}
-                  onChange={(e) => setScriptUrl(e.target.value)}
-                  placeholder="https://script.google.com/macros/s/AKfycb.../exec"
+                  value={apiUrl}
+                  onChange={(e) => setApiUrl(e.target.value)}
+                  placeholder="https://api.your-server.com/api หรือ /api"
                   className="flex-1 px-3.5 py-2.5 text-xs font-mono rounded-xl border border-gray-300 focus:outline-none focus:ring-2 focus:ring-orange-500 bg-white"
                 />
                 <button
@@ -2142,153 +2062,67 @@ export const AdminPage: React.FC<AdminPageProps> = ({
                     </>
                   )}
                 </button>
-                {scriptUrl && (
+                {apiUrl && (
                   <button
                     type="button"
                     onClick={() => {
-                      setScriptUrl('');
-                      setGoogleScriptUrl('');
+                      setApiUrl('');
+                      setApiBaseUrl('');
                       handleTestConnection('');
                     }}
                     className="px-3.5 py-2.5 rounded-xl border border-gray-300 text-gray-600 hover:bg-gray-100 text-xs font-semibold cursor-pointer"
-                    title="ล้างค่า URL และกลับไปใช้ข้อมูลจำลอง"
+                    title="ล้างค่า URL"
                   >
                     ล้างค่า
                   </button>
                 )}
               </div>
               <p className="text-[11px] text-gray-500">
-                💡 นำ URL ที่ได้จากการกด <strong>Deploy &gt; Web app (Anyone)</strong> ใน Google Apps Script มาใส่ที่นี่ เพื่อให้ระบบอ่านและบันทึกข้อมูลลงสเปรดชีตของคุณ
+                💡 สำหรับ Production แนะนำให้กำหนดค่าผ่านไฟล์ <code>.env</code> ตัวแปร <code>VITE_API_BASE_URL</code> และดูสเปค Endpoint ทั้งหมดได้ในไฟล์ <code>SERVER_DATABASE_HANDOFF.md</code>
               </p>
-            </div>
-
-            {/* Quick 4-Step Setup Guide Box */}
-            <div className="bg-slate-900 text-slate-100 p-5 rounded-2xl border border-slate-800 space-y-4">
-              <div className="flex items-center justify-between border-b border-slate-800 pb-3">
-                <div className="flex items-center gap-2 text-sm font-bold text-slate-200">
-                  <Sparkles className="w-4 h-4 text-orange-400" />
-                  <span>ขั้นตอนการเชื่อมต่อ Google Sheets ใน 4 สเต็ปง่ายๆ:</span>
-                </div>
-                <button
-                  type="button"
-                  onClick={handleCopyScriptCode}
-                  className="inline-flex items-center gap-1.5 py-1.5 px-3 rounded-lg bg-orange-600 hover:bg-orange-700 text-white text-xs font-bold transition-all cursor-pointer shadow-xs"
-                >
-                  {copiedScript ? (
-                    <>
-                      <CheckCheck className="w-3.5 h-3.5 text-white" />
-                      <span>คัดลอกโค้ดเรียบร้อย!</span>
-                    </>
-                  ) : (
-                    <>
-                      <Copy className="w-3.5 h-3.5" />
-                      <span>คัดลอกโค้ด Apps Script (Code.gs)</span>
-                    </>
-                  )}
-                </button>
-              </div>
-
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
-                <div className="bg-slate-950/80 p-3.5 rounded-xl border border-slate-800/80 space-y-1">
-                  <div className="font-bold text-orange-400">1. สร้าง Google Sheet</div>
-                  <p className="text-slate-400 text-[11px]">
-                    เปิด <a href="https://sheets.google.com" target="_blank" rel="noreferrer" className="text-orange-300 underline">sheets.google.com</a> แล้วสร้างแผ่นงานเปล่าใหม่ 1 ไฟล์
-                  </p>
-                </div>
-
-                <div className="bg-slate-950/80 p-3.5 rounded-xl border border-slate-800/80 space-y-1">
-                  <div className="font-bold text-orange-400">2. เปิด Apps Script</div>
-                  <p className="text-slate-400 text-[11px]">
-                    คลิกเมนู <strong>ส่วนขยาย (Extensions)</strong> &gt; <strong>Apps Script</strong>
-                  </p>
-                </div>
-
-                <div className="bg-slate-950/80 p-3.5 rounded-xl border border-slate-800/80 space-y-1">
-                  <div className="font-bold text-orange-400">3. วางโค้ดและกดบันทึก</div>
-                  <p className="text-slate-400 text-[11px]">
-                    กดปุ่มคัดลอกโค้ดด้านบน แล้วนำไปวางในไฟล์ <code>Code.gs</code> แล้วกด Save (💾)
-                  </p>
-                </div>
-
-                <div className="bg-slate-950/80 p-3.5 rounded-xl border border-slate-800/80 space-y-1">
-                  <div className="font-bold text-orange-400">4. Deploy เป็น Web App</div>
-                  <p className="text-slate-400 text-[11px]">
-                    กด <strong>Deploy &gt; New deployment &gt; Web app</strong> เลือก Who has access: <strong>Anyone</strong> แล้วนำ URL มาวาง
-                  </p>
-                </div>
-              </div>
-
-              {/* Toggle View Script Code */}
-              <div className="pt-1">
-                <button
-                  type="button"
-                  onClick={() => setShowScriptPreview(!showScriptPreview)}
-                  className="text-xs text-orange-400 hover:text-orange-300 inline-flex items-center gap-1 font-semibold cursor-pointer"
-                >
-                  <Code2 className="w-3.5 h-3.5" />
-                  <span>{showScriptPreview ? 'ซ่อนดูโค้ด Apps Script' : 'กดที่นี่เพื่อดูโค้ด Google Apps Script (Code.gs)'}</span>
-                </button>
-
-                {showScriptPreview && (
-                  <pre className="mt-3 p-4 bg-slate-950 text-slate-300 font-mono text-[11px] rounded-xl overflow-x-auto max-h-60 border border-slate-800">
-                    {GOOGLE_APPS_SCRIPT_CODE}
-                  </pre>
-                )}
-              </div>
             </div>
           </div>
 
           {/* Live Endpoint Tester & Response Viewer */}
           <div className="bg-white rounded-3xl border border-gray-200 p-6 shadow-xs space-y-4">
             <div>
-              <h4 className="font-bold text-gray-900 text-base">เครื่องมือทดสอบ API ของ Google Sheets</h4>
-              <p className="text-xs text-gray-500">คลิกที่ปุ่มด้านล่างเพื่อส่งคำขอและดูผลลัพธ์ JSON จาก Google Sheets แบบเรียลไทม์</p>
+              <h4 className="font-bold text-gray-900 text-base">เครื่องมือทดสอบ API ของ Server</h4>
+              <p className="text-xs text-gray-500">คลิกที่ปุ่มด้านล่างเพื่อส่งคำขอและดูผลลัพธ์ JSON จาก Server แบบเรียลไทม์</p>
             </div>
 
             {/* Endpoint Selector Buttons */}
             <div className="flex flex-wrap gap-2">
               <button
                 type="button"
-                onClick={() => handleTestEndpoint('ping')}
-                className={`px-3.5 py-2 rounded-xl text-xs font-mono font-bold transition-all cursor-pointer ${apiEndpoint === 'ping'
+                onClick={() => handleTestEndpoint('health')}
+                className={`px-3.5 py-2 rounded-xl text-xs font-mono font-bold transition-all cursor-pointer ${apiEndpoint === 'health'
                   ? 'bg-orange-600 text-white shadow-xs'
                   : 'bg-gray-100 hover:bg-gray-200 text-gray-700'
                   }`}
               >
-                GET ?action=ping (ตรวจสอบสถานะ)
+                GET /health (ตรวจสอบสถานะ)
               </button>
 
               <button
                 type="button"
-                onClick={() => handleTestEndpoint('getRooms')}
-                className={`px-3.5 py-2 rounded-xl text-xs font-mono font-bold transition-all cursor-pointer ${apiEndpoint === 'getRooms'
+                onClick={() => handleTestEndpoint('rooms')}
+                className={`px-3.5 py-2 rounded-xl text-xs font-mono font-bold transition-all cursor-pointer ${apiEndpoint === 'rooms'
                   ? 'bg-orange-600 text-white shadow-xs'
                   : 'bg-gray-100 hover:bg-gray-200 text-gray-700'
                   }`}
               >
-                GET ?action=getRooms (ดึงห้องจากแผ่นงาน Rooms)
+                GET /rooms (ดึงรายการห้องประชุม)
               </button>
 
               <button
                 type="button"
-                onClick={() => handleTestEndpoint('getBookings')}
-                className={`px-3.5 py-2 rounded-xl text-xs font-mono font-bold transition-all cursor-pointer ${apiEndpoint === 'getBookings'
+                onClick={() => handleTestEndpoint('bookings')}
+                className={`px-3.5 py-2 rounded-xl text-xs font-mono font-bold transition-all cursor-pointer ${apiEndpoint === 'bookings'
                   ? 'bg-orange-600 text-white shadow-xs'
                   : 'bg-gray-100 hover:bg-gray-200 text-gray-700'
                   }`}
               >
-                GET ?action=getBookings (ดึงรายการจองจาก Bookings)
-              </button>
-
-              <button
-                type="button"
-                onClick={() => handleTestEndpoint('testEmail')}
-                className={`px-3.5 py-2 rounded-xl text-xs font-mono font-bold transition-all cursor-pointer ${apiEndpoint === 'testEmail'
-                  ? 'bg-orange-600 text-white shadow-xs'
-                  : 'bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200'
-                  }`}
-              >
-                ✉️ GET ?action=testEmail (ทดสอบส่งอีเมลแจ้งเตือน)
+                GET /bookings (ดึงรายการจอง)
               </button>
             </div>
 
@@ -2296,7 +2130,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({
             <div className="rounded-2xl border border-gray-200 overflow-hidden">
               <div className="bg-gray-100 px-4 py-2 border-b border-gray-200 flex items-center justify-between text-xs">
                 <span className="font-mono text-gray-700 font-bold">
-                  Response (?action={apiEndpoint})
+                  Response (/{apiEndpoint})
                 </span>
                 {apiStatusCode && (
                   <span
@@ -2310,7 +2144,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({
                 )}
               </div>
               <pre className="p-4 bg-slate-950 text-emerald-400 font-mono text-xs overflow-x-auto max-h-72 leading-relaxed">
-                {apiResponse || 'กดเลือกปุ่ม Endpoint ด้านบนเพื่อทดสอบยิง Request ไปยัง Google Sheets'}
+                {apiResponse || 'กดเลือกปุ่ม Endpoint ด้านบนเพื่อทดสอบยิง Request ไปยัง Server'}
               </pre>
             </div>
           </div>

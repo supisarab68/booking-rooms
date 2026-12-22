@@ -3,24 +3,19 @@ import {
   Building2,
   CalendarDays,
   LayoutGrid,
-  BookmarkCheck,
   Menu,
   X,
   ChevronRight,
-  PlusCircle,
   Shield,
   ShieldCheck,
   KeyRound,
   CheckCircle2,
   AlertCircle,
-  RefreshCw,
-  ExternalLink,
   Lock,
   Eye,
   EyeOff,
   ArrowLeft,
-  Code2,
-  Sparkles
+  Code2
 } from 'lucide-react';
 import { NavItemKey, AdminRole } from '../types';
 
@@ -38,7 +33,6 @@ export interface NavbarProps {
   onTabChange?: (key: NavItemKey) => void;
   brandName?: string;
   onAdminClick?: () => void;
-  isAdminAuthenticated?: boolean;
   adminRole?: AdminRole;
   onAdminLogin?: (role: AdminRole) => void;
   onAdminLogout?: () => void;
@@ -67,7 +61,6 @@ export const Navbar: React.FC<NavbarProps> = ({
   onTabChange,
   brandName = 'ระบบจองสถานที่',
   onAdminClick,
-  isAdminAuthenticated = false,
   adminRole = 'manager',
   onAdminLogin,
   onAdminLogout,

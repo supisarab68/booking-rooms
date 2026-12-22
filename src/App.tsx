@@ -5,26 +5,20 @@ import RoomScheduleCalendar from './components/RoomScheduleCalendar';
 import AdminPage from './components/AdminPage';
 import { NavItemKey, Room, Booking, AdminRole } from './types';
 import {
-  fetchRoomsFromSheet,
-  fetchBookingsFromSheet,
+  fetchRooms,
+  fetchBookings,
   getCachedRooms,
   getCachedBookings
-} from './services/googleSheetsApi';
+} from './services/api';
 import {
   Building2,
-  Users,
   Tv,
   Wifi,
   Coffee,
-  Clock,
   MapPin,
-  Calendar,
   ArrowRight,
-  Filter,
-  Video,
   PlusCircle,
   Sparkles,
-  X,
   Wrench
 } from 'lucide-react';
 
@@ -76,7 +70,7 @@ export function App() {
   const [bookings, setBookings] = useState<Booking[]>(() => getCachedBookings());
   const [isLoading, setIsLoading] = useState<boolean>(() => getCachedRooms().length === 0);
 
-  // ดึงข้อมูลห้องประชุมและรายการจองจาก Google Sheets Backend (Background Sync พร้อม Auto-Retry)
+  // ดึงข้อมูลห้องประชุมและรายการจองจาก Server API
   useEffect(() => {
     let isMounted = true;
 
@@ -88,8 +82,8 @@ export function App() {
 
       try {
         const [roomsData, bookingsData] = await Promise.all([
-          fetchRoomsFromSheet(),
-          fetchBookingsFromSheet()
+          fetchRooms(),
+          fetchBookings()
         ]);
 
         if (isMounted) {
@@ -102,7 +96,7 @@ export function App() {
           }
         }
       } catch (err) {
-        console.warn('Failed to load data from Google Sheets:', err);
+        console.warn('Failed to load data from Server API:', err);
       } finally {
         if (isMounted) setIsLoading(false);
       }
@@ -172,7 +166,6 @@ export function App() {
         currentTab={activeTab}
         onTabChange={handleTabChange}
         brandName="ระบบจองสถานที่"
-        isAdminAuthenticated={isAdminAuthenticated}
         adminRole={adminRole}
         onAdminLogin={handleAdminLogin}
         onAdminLogout={handleAdminLogout}
@@ -197,11 +190,9 @@ export function App() {
           bookings={bookings}
           onUpdateBookings={setBookings}
           onBackToRooms={() => handleTabChange('rooms')}
-          onNavigateTab={handleTabChange}
           isAdminAuthenticated={isAdminAuthenticated}
           adminRole={adminRole}
           onLogin={handleAdminLogin}
-          onLogout={handleAdminLogout}
         />
       ) : (
         <main className="flex-1 max-w-7xl w-full mx-auto px-3 sm:px-6 lg:px-8 py-4 sm:py-8">
@@ -236,7 +227,7 @@ export function App() {
                     </div>
                     <h3 className="text-base font-bold text-gray-900">ยังไม่มีข้อมูลห้องประชุม</h3>
                     <p className="text-xs text-gray-500 mt-1 max-w-sm mx-auto">
-                      ระบบเชื่อมต่อกับ Google Sheets เรียบร้อยแล้ว สามารถเพิ่มห้องใหม่ได้โดยตรงในสเปรดชีต Google Sheets หรือผ่านหน้า Admin
+                      สามารถเพิ่มสถานที่และห้องประชุมใหม่ได้ผ่านหน้า Admin หรือเชื่อมฐานข้อมูลบน Server
                     </p>
                   </div>
                 ) : (

@@ -3,12 +3,10 @@ import {
   Building2,
   Calendar,
   Clock,
-  Users,
   MapPin,
   Check,
   Tv,
   Wifi,
-  Coffee,
   Sparkles,
   CheckCircle2,
   XCircle,
@@ -19,7 +17,6 @@ import {
   FileText,
   ArrowLeft,
   CalendarCheck,
-  Share2,
   Tag,
   ChevronDown,
   User,
@@ -27,13 +24,12 @@ import {
   Lock,
   Armchair,
   Minus,
-  ArrowRight,
   Laptop,
   Table
 } from 'lucide-react';
 import { Room, Booking } from '../types';
 import CalendarPicker, { formatDateISO, formatDisplayDate } from './CalendarPicker';
-import { saveBookingToSheet, parseTimeToMinutes, normalizeTimeString, getCurrentSubmissionTimestamp, formatCreatedAtThai } from '../services/googleSheetsApi';
+import { saveBooking, parseTimeToMinutes, normalizeTimeString, getCurrentSubmissionTimestamp, formatCreatedAtThai } from '../services/api';
 
 interface BookRoomPageProps {
   rooms: Room[];
@@ -58,23 +54,6 @@ export const TIME_SLOTS = [
   '17:00', '17:30',
   '18:00',
 ];
-
-// Helper: Convert time string like '09:30 AM', '09:00', ISO or Google 1899 date to minutes from midnight
-export const timeToMinutes = (timeStr?: string | null): number => {
-  return parseTimeToMinutes(timeStr);
-};
-
-// Helper: Convert minutes from midnight to '09:30 AM'
-export const minutesToTime = (totalMinutes: number): string => {
-  const normalized = ((totalMinutes % (24 * 60)) + (24 * 60)) % (24 * 60);
-  const endHours24 = Math.floor(normalized / 60);
-  const endMins = normalized % 60;
-  const endPeriod = endHours24 >= 12 ? 'PM' : 'AM';
-  const endHours12 = endHours24 % 12 === 0 ? 12 : endHours24 % 12;
-  const formattedHours = endHours12 < 10 ? `0${endHours12}` : `${endHours12}`;
-  const formattedMins = endMins < 10 ? `0${endMins}` : `${endMins}`;
-  return `${formattedHours}:${formattedMins} ${endPeriod}`;
-};
 
 // Helper: Convert minutes from midnight to 24-hour 'HH:MM' (e.g. '09:00', '14:30')
 export const minutesToTime24 = (totalMinutes: number): string => {
@@ -303,31 +282,6 @@ export const getAvailableBlocks = (
   return blocks;
 };
 
-
-export interface FacilityOption {
-  id: 'want' | 'unwanted';
-  name: 'Want Facility' | 'Unwanted Facility';
-  thaiLabel: string;
-  desc: string;
-  icon: React.ComponentType<{ className?: string }>;
-}
-
-export const FACILITY_OPTIONS: FacilityOption[] = [
-  {
-    id: 'want',
-    name: 'Want Facility',
-    thaiLabel: 'ต้องการอุปกรณ์และสิ่งอำนวยความสะดวก',
-    desc: 'จัดเตรียมอุปกรณ์โสตทัศนูปกรณ์สำหรับการใช้งานห้องประชุม',
-    icon: CheckCircle2,
-  },
-  {
-    id: 'unwanted',
-    name: 'Unwanted Facility',
-    thaiLabel: 'ไม่ต้องการสิ่งอำนวยความสะดวกเพิ่มเติม',
-    desc: 'ใช้งานเฉพาะห้องตามสภาพมาตรฐาน',
-    icon: XCircle,
-  },
-];
 
 export interface FacilityItem {
   id: string;
@@ -577,17 +531,6 @@ export const BookRoomPage: React.FC<BookRoomPageProps> = ({
     return { hasConflict: false, reason: '', booking: null };
   }, [startTime, endTime, selectedDates, selectedRoom.id, customRoomName, bookings]);
 
-  // Calculated available blocks and count for selected room & dates
-  const availableBlocks = useMemo(() => {
-    return getAvailableBlocks(selectedRoom.id, selectedDates, bookings, customRoomName);
-  }, [selectedRoom.id, selectedDates, bookings, customRoomName]);
-
-  const availableSlotsCount = useMemo(() => {
-    return TIME_SLOTS.filter(
-      (s) => !checkSlotOccupied(s, selectedRoom.id, selectedDates, bookings, customRoomName).isOccupied
-    ).length;
-  }, [selectedRoom.id, selectedDates, bookings, customRoomName]);
-
   // When selectedDates or room changes, check if the current range is occupied, find next available if so
   useEffect(() => {
     const isStartOccupied = checkSlotOccupied(startTime, selectedRoom.id, selectedDates, bookings, customRoomName).isOccupied;
@@ -760,8 +703,6 @@ export const BookRoomPage: React.FC<BookRoomPageProps> = ({
 
     const finalPosition = position === 'Other / อื่นๆ' ? customPosition.trim() : position;
     const cleanName = organizer.trim() || 'ผู้จองทั่วไป';
-    const fullNameWithPrefix = prefix ? `${prefix} ${cleanName}` : cleanName;
-    const finalOrganizer = finalPosition ? `${fullNameWithPrefix} (${finalPosition})` : fullNameWithPrefix;
 
     const newBooking: Booking = {
       id: `RES-${Math.floor(10000 + Math.random() * 90000)}`,
@@ -802,12 +743,12 @@ export const BookRoomPage: React.FC<BookRoomPageProps> = ({
     };
 
     try {
-      const savedBooking = await saveBookingToSheet(newBooking);
+      const savedBooking = await saveBooking(newBooking);
       if (savedBooking && savedBooking.id) {
         newBooking.id = savedBooking.id;
       }
     } catch (err) {
-      console.warn('Google Sheets booking save notice:', err);
+      console.warn('Server booking save notice:', err);
     }
 
     setIsSubmitting(false);

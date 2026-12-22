@@ -5,26 +5,15 @@ import {
   Clock,
   ChevronLeft,
   ChevronRight,
-  Users,
   MapPin,
-  ArrowRight,
   PlusCircle,
   Building2,
-  Tv,
-  Wifi,
-  Coffee,
   CheckCircle2,
-  CalendarDays,
-  LayoutGrid,
   Info,
   CalendarCheck,
-  X,
-  Check,
-  FileText,
-  AlertCircle,
-  Timer
+  X
 } from 'lucide-react';
-import { formatCreatedAtThai } from '../services/googleSheetsApi';
+import { formatCreatedAtThai } from '../services/api';
 
 export interface RoomScheduleCalendarProps {
   rooms: Room[];
@@ -111,30 +100,6 @@ export const formatDisplayTime24 = (timeStr?: string | null): string => {
 };
 
 /**
- * คำนวณระยะเวลา (Duration) ระหว่างเวลาเริ่มต้นและสิ้นสุด
- */
-export const formatDurationText = (startTime?: string, endTime?: string, defaultDuration?: string): string => {
-  if (defaultDuration && defaultDuration.trim()) {
-    return defaultDuration;
-  }
-  if (!startTime || !endTime) return '';
-  const startM = parseTimeToMinutes(startTime);
-  const endM = parseTimeToMinutes(endTime);
-  const diff = endM >= startM ? endM - startM : (24 * 60 - startM + endM);
-  const hours = Math.floor(diff / 60);
-  const mins = diff % 60;
-
-  if (hours > 0 && mins > 0) {
-    return `${hours} ชม. ${mins} นาที`;
-  } else if (hours > 0) {
-    return `${hours} ชั่วโมง`;
-  } else if (mins > 0) {
-    return `${mins} นาที`;
-  }
-  return '';
-};
-
-/**
  * เรียงลำดับรายการจองจากเช้าไปเย็น (StartTime Ascending)
  */
 export const sortBookingsByTime = (list: Booking[]): Booking[] => {
@@ -173,20 +138,6 @@ export const formatDisplayDateThai = (d: Date): string => {
     'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.'
   ];
   return `วัน${thaiDays[d.getDay()]}ที่ ${d.getDate()} ${thaiMonths[d.getMonth()]} ${d.getFullYear() + 543}`;
-};
-
-const getAmenityIcon = (amenity: string) => {
-  const lower = amenity.toLowerCase();
-  if (lower.includes('display') || lower.includes('tv') || lower.includes('screen') || lower.includes('kit') || lower.includes('board')) {
-    return <Tv className="w-3 h-3 text-gray-500" />;
-  }
-  if (lower.includes('wifi') || lower.includes('wireless') || lower.includes('cast')) {
-    return <Wifi className="w-3 h-3 text-gray-500" />;
-  }
-  if (lower.includes('coffee') || lower.includes('espresso') || lower.includes('catering')) {
-    return <Coffee className="w-3 h-3 text-gray-500" />;
-  }
-  return null;
 };
 
 // Check if a booking occurs on the target date
@@ -319,16 +270,6 @@ export const RoomScheduleCalendar: React.FC<RoomScheduleCalendarProps> = ({
     setSelectedDate(now);
     setCalendarMonth(now);
     setIsDetailsOpen(true);
-  };
-
-  const handleDateInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    if (e.target.value) {
-      const parts = e.target.value.split('-');
-      const d = new Date(parseInt(parts[0], 10), parseInt(parts[1], 10) - 1, parseInt(parts[2], 10));
-      setSelectedDate(d);
-      setCalendarMonth(d);
-      setIsDetailsOpen(true);
-    }
   };
 
   // Filter bookings for the selected date and selected room (sorted chronologically by startTime)
