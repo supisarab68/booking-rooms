@@ -226,63 +226,6 @@ export const hasOccupiedBetween = (
   return false;
 };
 
-// Helper: หาช่วงเวลาว่างต่อเนื่อง (Available Time Blocks)
-export const getAvailableBlocks = (
-  roomId: string,
-  dates: string[],
-  allBookings: Booking[],
-  customVenueName?: string
-): { start: string; end: string; durationText: string; minutes: number }[] => {
-  const blocks: { start: string; end: string; durationText: string; minutes: number }[] = [];
-  let currentStart: string | null = null;
-  let currentLastSlot: string | null = null;
-
-  for (let i = 0; i < TIME_SLOTS.length; i++) {
-    const slot = TIME_SLOTS[i];
-    const isOccupied = checkSlotOccupied(slot, roomId, dates, allBookings, customVenueName).isOccupied;
-
-    if (!isOccupied) {
-      if (!currentStart) {
-        currentStart = slot;
-      }
-      currentLastSlot = slot;
-    } else {
-      if (currentStart && currentLastSlot) {
-        const startM = parseTimeToMinutes(currentStart);
-        const endM = parseTimeToMinutes(currentLastSlot) + 30;
-        const endStr = minutesToTime24(endM);
-        const diffM = endM - startM;
-        const info = getDurationInfo(currentStart, endStr);
-        blocks.push({
-          start: currentStart,
-          end: endStr,
-          durationText: info.text,
-          minutes: diffM,
-        });
-        currentStart = null;
-        currentLastSlot = null;
-      }
-    }
-  }
-
-  if (currentStart && currentLastSlot) {
-    const startM = parseTimeToMinutes(currentStart);
-    const endM = parseTimeToMinutes(currentLastSlot) + 30;
-    const endStr = minutesToTime24(endM);
-    const diffM = endM - startM;
-    const info = getDurationInfo(currentStart, endStr);
-    blocks.push({
-      start: currentStart,
-      end: endStr,
-      durationText: info.text,
-      minutes: diffM,
-    });
-  }
-
-  return blocks;
-};
-
-
 export interface FacilityItem {
   id: string;
   name: string;

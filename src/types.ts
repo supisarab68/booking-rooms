@@ -10,7 +10,6 @@ export interface Room {
   status: 'available' | 'occupied' | 'maintenance';
   amenities: string[];
   image: string;
-  nextAvailable?: string;
   description?: string;
 }
 
@@ -31,7 +30,6 @@ export interface Booking {
   duration: string;
   attendeesCount?: number;
   attendeeEmails?: string[];
-  isHybrid?: boolean;
   addOns: string[];
   notes?: string;
   status: 'confirmed' | 'cancelled' | 'pending';
