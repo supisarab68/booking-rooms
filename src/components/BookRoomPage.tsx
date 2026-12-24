@@ -690,14 +690,16 @@ export const BookRoomPage: React.FC<BookRoomPageProps> = ({
       if (savedBooking && savedBooking.id) {
         newBooking.id = savedBooking.id;
       }
-    } catch (err) {
-      console.warn('Server booking save notice:', err);
+      setIsSubmitting(false);
+      setShowConfirmModal(false);
+      setConfirmedBooking(newBooking);
+      onBookingSuccess(newBooking);
+    } catch (err: any) {
+      setIsSubmitting(false);
+      setShowConfirmModal(false);
+      setErrorMsg(err?.message || 'ไม่สามารถบันทึกการจองได้ กรุณาลองใหม่อีกครั้ง');
+      document.getElementById('section-2')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
     }
-
-    setIsSubmitting(false);
-    setShowConfirmModal(false);
-    setConfirmedBooking(newBooking);
-    onBookingSuccess(newBooking);
   };
 
   // Success Confirmation View

@@ -126,7 +126,16 @@ CREATE INDEX idx_bookings_status ON bookings (status);
 
 ---
 
-## 4. ข้อกำหนดเพิ่มเติมฝั่ง Server
-- **CORS**: หาก Frontend และ Backend API อยู่คนละ Domain/Port ให้เปิด `Access-Control-Allow-Origin` อนุญาต Domain ของหน้าเว็บ และรองรับ Method `GET, POST, PUT, PATCH, DELETE, OPTIONS`
-- **HTTPS**: ต้องรันผ่าน HTTPS หากหน้าเว็บเปิดผ่าน HTTPS
-- **Admin Security (แนะนำ)**: หากขึ้นระบบใช้งานจริงภายในองค์กร แนะนำให้ย้ายการตรวจสอบรหัสผ่าน Admin ไปทำที่ Server (เช่น `POST /api/admin/login` ออก JWT/Session) แทนการเช็กฝั่ง Client
+## 4. ข้อกำหนดด้านความปลอดภัยฝั่ง Server (สำคัญมาก)
+- **Authentication & Authorization**:
+  - สร้าง Endpoint **`POST /admin/login`** รับ `{ "password": "..." }` ตรวจสอบกับรหัสผ่านที่ Hash ไว้บน Server (เช่น `bcrypt` / `argon2`) แล้วคืนค่า `{ "success": true, "role": "manager" | "developer", "token": "<JWT>" }` (หรือตั้งค่าเป็น `HttpOnly` Cookie)
+  - สร้าง Endpoint **`GET /admin/me`** ตรวจสอบ Token/Cookie และคืนค่า `{ "valid": true, "role": "manager" | "developer" }`
+  - **บังคับตรวจ Admin Token/Cookie** ใน Route ที่เปลี่ยนแปลง/ลบข้อมูลทุกตัว: `POST /rooms`, `PUT /rooms/:id`, `DELETE /rooms/:id`, `PATCH /bookings/:id/status`, `DELETE /bookings/:id` (หากไม่มีสิทธิ์ให้ตอบ `401 Unauthorized` หรือ `403 Forbidden`)
+- **Double-Booking Prevention**:
+  - ใน `POST /bookings` ให้ตรวจสอบช่วงเวลาชนกันภายใน Database Transaction; หากเวลาซ้ำให้ตอบ HTTP **`409 Conflict`** พร้อม `{ "success": false, "error": "ช่วงเวลานี้มีการจองในระบบแล้ว" }` (หน้าเว็บจะแสดงข้อความนี้ให้ผู้ใช้ทราบทันที)
+- **Rate Limiting**:
+  - จำกัดความถี่ของ `POST /admin/login` (กันเดารหัสผ่าน) และ `POST /bookings` (กันสแปมการจอง)
+- **Data Minimization**:
+  - สำหรับ `GET /bookings` กรณีผู้ใช้งานทั่วไปที่ไม่ได้ล็อกอิน Admin แนะนำให้ส่งเฉพาะข้อมูลที่ต้องใช้แสดงตารางว่าง (งดส่งข้อมูลส่วนตัวที่ไม่จำเป็น เช่น `notes` หรืออีเมล)
+- **CORS & HTTPS**:
+  - เปิด `Access-Control-Allow-Origin` เฉพาะ Domain ของหน้าเว็บ (และ `Access-Control-Allow-Credentials: true` หากใช้ Cookie) พร้อมบังคับใช้งานผ่าน **HTTPS** เท่านั้น

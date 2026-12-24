@@ -18,6 +18,7 @@ import {
   Code2
 } from 'lucide-react';
 import { NavItemKey, AdminRole } from '../types';
+import { authenticateAdmin } from '../services/api';
 
 export interface NavItem {
   key: NavItemKey;
@@ -70,8 +71,9 @@ export const Navbar: React.FC<NavbarProps> = ({
   const [showAdminAuthModal, setShowAdminAuthModal] = useState(false);
   const [passwordInput, setPasswordInput] = useState('');
   const [showPassword, setShowPassword] = useState(false);
-  const [authError, setAuthError] = useState(false);
+  const [authError, setAuthError] = useState('');
   const [authSuccess, setAuthSuccess] = useState(false);
+  const [isAuthenticating, setIsAuthenticating] = useState(false);
 
   // Close modal on Escape key & Lock background scroll
   useEffect(() => {
@@ -108,8 +110,9 @@ export const Navbar: React.FC<NavbarProps> = ({
     // Always require password authentication when clicking the Admin button!
     setPasswordInput('');
     setShowPassword(false);
-    setAuthError(false);
+    setAuthError('');
     setAuthSuccess(false);
+    setIsAuthenticating(false);
     setShowAdminAuthModal(true);
   };
 
@@ -123,22 +126,17 @@ export const Navbar: React.FC<NavbarProps> = ({
     }
   };
 
-  const handlePasswordSubmit = (e: React.FormEvent) => {
+  const handlePasswordSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    const trimmed = passwordInput.trim();
-    const devPasswords = ['dev1234', 'dev', 'developer', 'superadmin'];
-    const managerPasswords = ['admin1234', 'admin', '1234', 'manager'];
+    if (isAuthenticating) return;
 
-    let determinedRole: AdminRole | null = null;
-    if (devPasswords.includes(trimmed)) {
-      determinedRole = 'developer';
-    } else if (managerPasswords.includes(trimmed)) {
-      determinedRole = 'manager';
-    }
+    setIsAuthenticating(true);
+    setAuthError('');
+    const result = await authenticateAdmin(passwordInput);
+    setIsAuthenticating(false);
 
-    if (determinedRole) {
-      const selectedRole = determinedRole;
-      setAuthError(false);
+    if (result.ok && result.role) {
+      const selectedRole = result.role;
       setAuthSuccess(true);
       setTimeout(() => {
         setShowAdminAuthModal(false);
@@ -153,7 +151,7 @@ export const Navbar: React.FC<NavbarProps> = ({
         }
       }, 300);
     } else {
-      setAuthError(true);
+      setAuthError(result.error || 'รหัสผ่านไม่ถูกต้อง กรุณาลองใหม่อีกครั้ง');
     }
   };
 
@@ -457,7 +455,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                     value={passwordInput}
                     onChange={(e) => {
                       setPasswordInput(e.target.value);
-                      if (authError) setAuthError(false);
+                      if (authError) setAuthError('');
                     }}
                     placeholder="กรอกรหัสผ่านผู้ดูแลระบบ..."
                     className={`w-full pl-10 pr-10 py-2.5 text-xs rounded-xl border transition-all focus:outline-none focus:ring-2 ${authError
@@ -479,7 +477,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                 {authError && (
                   <div className="flex items-center gap-1.5 mt-2 text-rose-600 text-xs font-medium animate-in fade-in">
                     <AlertCircle className="w-3.5 h-3.5 shrink-0" />
-                    <span>รหัสผ่านไม่ถูกต้อง กรุณาลองใหม่อีกครั้ง</span>
+                    <span>{authError}</span>
                   </div>
                 )}
 
@@ -503,11 +501,11 @@ export const Navbar: React.FC<NavbarProps> = ({
                 </button>
                 <button
                   type="submit"
-                  disabled={authSuccess || !passwordInput}
+                  disabled={authSuccess || isAuthenticating || !passwordInput}
                   className="flex-1 inline-flex items-center justify-center gap-1.5 py-2.5 px-4 rounded-xl bg-orange-600 hover:bg-orange-700 text-white font-bold text-xs shadow-sm shadow-orange-600/25 active:scale-95 transition-all cursor-pointer disabled:opacity-60"
                 >
                   <ShieldCheck className="w-4 h-4" />
-                  <span>เข้าสู่ระบบ</span>
+                  <span>{isAuthenticating ? 'กำลังตรวจสอบ...' : 'เข้าสู่ระบบ'}</span>
                 </button>
               </div>
             </form>

@@ -8,7 +8,9 @@ import {
   fetchRooms,
   fetchBookings,
   getCachedRooms,
-  getCachedBookings
+  getCachedBookings,
+  verifyAdminSession,
+  clearAdminSession
 } from './services/api';
 import {
   Building2,
@@ -103,6 +105,21 @@ export function App() {
     };
 
     loadData();
+
+    // ตรวจสอบสิทธิ์ Admin session กับ Server หากมีการเปิดค้างไว้ใน sessionStorage
+    if (isAdminAuthenticated) {
+      verifyAdminSession().then((res) => {
+        if (isMounted) {
+          if (!res.valid) {
+            setIsAdminAuthenticated(false);
+            setAdminRole('manager');
+          } else if (res.role) {
+            setAdminRole(res.role);
+          }
+        }
+      });
+    }
+
     return () => {
       isMounted = false;
     };
@@ -139,12 +156,7 @@ export function App() {
   };
 
   const handleAdminLogout = () => {
-    try {
-      sessionStorage.removeItem('roomreserve_admin_auth');
-      sessionStorage.removeItem('roomreserve_admin_role');
-    } catch {
-      // ignore
-    }
+    clearAdminSession();
     setAdminRole('manager');
     setIsAdminAuthenticated(false);
     handleTabChange('rooms');

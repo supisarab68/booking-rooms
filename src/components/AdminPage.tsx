@@ -38,6 +38,11 @@ import { Room, Booking, AdminRole } from '../types';
 import {
   getApiBaseUrl,
   setApiBaseUrl,
+  isEnvApiLocked,
+  isValidApiBaseUrl,
+  sanitizeImageUrl,
+  authenticateAdmin,
+  getAuthHeaders,
   testServerConnection,
   fetchRooms,
   fetchBookings,
@@ -107,34 +112,24 @@ export const AdminPage: React.FC<AdminPageProps> = ({
   // Fallback in-page authentication state
   const [pagePassword, setPagePassword] = useState('');
   const [showPagePassword, setShowPagePassword] = useState(false);
-  const [pageAuthError, setPageAuthError] = useState(false);
+  const [pageAuthError, setPageAuthError] = useState('');
+  const [isPageAuthenticating, setIsPageAuthenticating] = useState(false);
 
-  const handlePageAuthSubmit = (e: React.FormEvent) => {
+  const handlePageAuthSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    const trimmed = pagePassword.trim();
-    const devPasswords = ['dev1234', 'dev', 'developer', 'superadmin'];
-    const managerPasswords = ['admin1234', 'admin', '1234', 'manager'];
+    if (isPageAuthenticating) return;
 
-    let determinedRole: AdminRole | null = null;
-    if (devPasswords.includes(trimmed)) {
-      determinedRole = 'developer';
-    } else if (managerPasswords.includes(trimmed)) {
-      determinedRole = 'manager';
-    }
+    setIsPageAuthenticating(true);
+    setPageAuthError('');
+    const result = await authenticateAdmin(pagePassword);
+    setIsPageAuthenticating(false);
 
-    if (determinedRole) {
-      const selectedRole = determinedRole;
-      setPageAuthError(false);
+    if (result.ok && result.role) {
+      const selectedRole = result.role;
       setCurrentRole(selectedRole);
-      try {
-        sessionStorage.setItem('roomreserve_admin_auth', 'true');
-        sessionStorage.setItem('roomreserve_admin_role', selectedRole);
-      } catch {
-        // ignore
-      }
       if (onLogin) onLogin(selectedRole);
     } else {
-      setPageAuthError(true);
+      setPageAuthError(result.error || 'รหัสผ่านไม่ถูกต้อง กรุณาลองใหม่อีกครั้ง');
     }
   };
 
@@ -331,9 +326,18 @@ export const AdminPage: React.FC<AdminPageProps> = ({
     }
   };
 
+  const envLocked = isEnvApiLocked();
+
   // บันทึก URL และซิงค์ข้อมูลจาก Server
   const handleSaveUrl = async () => {
-    setApiBaseUrl(apiUrl);
+    if (!envLocked) {
+      if (!isValidApiBaseUrl(apiUrl)) {
+        setConnectionStatus('offline');
+        setApiResponse('❌ รูปแบบ URL ไม่ถูกต้อง (ต้องขึ้นต้นด้วย https://, http:// หรือ /)');
+        return;
+      }
+      setApiBaseUrl(apiUrl);
+    }
     setUrlSaved(true);
     setTimeout(() => setUrlSaved(false), 3000);
 
@@ -363,9 +367,13 @@ export const AdminPage: React.FC<AdminPageProps> = ({
   // ทดสอบ Endpoint ต่างๆ ของ Server REST API
   const handleTestEndpoint = async (endpoint: 'health' | 'rooms' | 'bookings') => {
     setApiEndpoint(endpoint);
-    const targetUrl = apiUrl.trim().replace(/\/+$/, '');
+    const targetUrl = (envLocked ? getApiBaseUrl() : apiUrl.trim()).replace(/\/+$/, '');
     if (!targetUrl) {
       setApiResponse('⚠️ กรุณาระบุ Server API URL ก่อนทดสอบ');
+      return;
+    }
+    if (!isValidApiBaseUrl(targetUrl)) {
+      setApiResponse('❌ รูปแบบ URL ไม่ถูกต้อง (ต้องขึ้นต้นด้วย https://, http:// หรือ /)');
       return;
     }
 
@@ -373,7 +381,13 @@ export const AdminPage: React.FC<AdminPageProps> = ({
     try {
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), 8000);
-      const res = await fetch(`${targetUrl}/${endpoint}`, { signal: controller.signal });
+      const res = await fetch(`${targetUrl}/${endpoint}`, {
+        headers: {
+          ...getAuthHeaders(),
+        },
+        credentials: 'include',
+        signal: controller.signal,
+      });
       clearTimeout(timer);
 
       setApiStatusCode(res.status);
@@ -395,47 +409,73 @@ export const AdminPage: React.FC<AdminPageProps> = ({
 
   // Booking action handlers (อนุมัติ / ปฏิเสธ / ยกเลิก ซิงค์ลง Server API ทันที)
   const handleApproveBooking = async (bookingId: string) => {
+    const prevBookings = bookings;
     onUpdateBookings(
       bookings.map((b) => (b.id === bookingId ? { ...b, status: 'confirmed' } : b))
     );
-    await updateBookingStatus(bookingId, 'confirmed');
+    const result = await updateBookingStatus(bookingId, 'confirmed');
+    if (!result.ok) {
+      onUpdateBookings(prevBookings);
+      window.alert(`ไม่สามารถอนุมัติได้: ${result.error || 'เกิดข้อผิดพลาด'}`);
+    }
   };
 
   const handleRejectBooking = async (bookingId: string) => {
     if (window.confirm('คุณต้องการปฏิเสธรายการจองนี้หรือไม่?')) {
+      const prevBookings = bookings;
       onUpdateBookings(
         bookings.map((b) => (b.id === bookingId ? { ...b, status: 'cancelled' } : b))
       );
-      await updateBookingStatus(bookingId, 'cancelled');
+      const result = await updateBookingStatus(bookingId, 'cancelled');
+      if (!result.ok) {
+        onUpdateBookings(prevBookings);
+        window.alert(`ไม่สามารถปฏิเสธรายการได้: ${result.error || 'เกิดข้อผิดพลาด'}`);
+      }
     }
   };
 
   const handleCancelBooking = async (bookingId: string) => {
     if (window.confirm('คุณต้องการยกเลิกรายการจองนี้หรือไม่?')) {
+      const prevBookings = bookings;
       onUpdateBookings(
         bookings.map((b) => (b.id === bookingId ? { ...b, status: 'cancelled' } : b))
       );
-      await updateBookingStatus(bookingId, 'cancelled');
+      const result = await updateBookingStatus(bookingId, 'cancelled');
+      if (!result.ok) {
+        onUpdateBookings(prevBookings);
+        window.alert(`ไม่สามารถยกเลิกรายการได้: ${result.error || 'เกิดข้อผิดพลาด'}`);
+      }
     }
   };
 
   const handleRestoreBooking = async (bookingId: string) => {
+    const prevBookings = bookings;
     onUpdateBookings(
       bookings.map((b) => (b.id === bookingId ? { ...b, status: 'confirmed' } : b))
     );
-    await updateBookingStatus(bookingId, 'confirmed');
+    const result = await updateBookingStatus(bookingId, 'confirmed');
+    if (!result.ok) {
+      onUpdateBookings(prevBookings);
+      window.alert(`ไม่สามารถคืนสถานะได้: ${result.error || 'เกิดข้อผิดพลาด'}`);
+    }
   };
 
   const handleDeleteBooking = async (bookingId: string) => {
     if (window.confirm('คุณต้องการลบรายการจองนี้ออกจากระบบอย่างถาวรหรือไม่?')) {
+      const prevBookings = bookings;
       onUpdateBookings(bookings.filter((b) => b.id !== bookingId));
-      await deleteBooking(bookingId);
+      const result = await deleteBooking(bookingId);
+      if (!result.ok) {
+        onUpdateBookings(prevBookings);
+        window.alert(`ไม่สามารถลบรายการได้: ${result.error || 'เกิดข้อผิดพลาด'}`);
+      }
     }
   };
 
   // Toggle room maintenance status
   const handleToggleRoomMaintenance = async (roomId: string) => {
     let targetUpdatedRoom: Room | null = null;
+    const prevRooms = rooms;
     const nextRooms = rooms.map((r) => {
       if (r.id === roomId) {
         const nextStatus: Room['status'] = r.status === 'maintenance' ? 'available' : 'maintenance';
@@ -448,7 +488,15 @@ export const AdminPage: React.FC<AdminPageProps> = ({
     setCachedRooms(nextRooms);
 
     if (targetUpdatedRoom) {
-      await updateRoom(targetUpdatedRoom);
+      const result = await updateRoom(targetUpdatedRoom);
+      if (!result.success) {
+        onUpdateRooms(prevRooms);
+        setCachedRooms(prevRooms);
+        setRoomSaveNotice({
+          type: 'warning',
+          text: `ไม่สามารถอัปเดตสถานะห้องบน Server ได้ (${result.error || 'เกิดข้อผิดพลาด'})`,
+        });
+      }
     }
   };
 
@@ -457,25 +505,48 @@ export const AdminPage: React.FC<AdminPageProps> = ({
     e.preventDefault();
     if (!newRoomName.trim()) return;
 
+    const rawImg = newRoomImage.trim();
+    const cleanImg = sanitizeImageUrl(rawImg);
+    if (rawImg && !cleanImg) {
+      setRoomSaveNotice({
+        type: 'warning',
+        text: 'URL รูปภาพไม่ถูกต้อง (ต้องขึ้นต้นด้วย https://, http:// หรือ /) ระบบจึงไม่บันทึกรูปภาพนี้',
+      });
+    }
+
     const newRoom: Room = {
       id: `room-${Date.now()}`,
       name: newRoomName.trim(),
       location: newRoomLocation.trim() || 'Floor 1, Main Wing',
       status: 'available',
       amenities: ['4K Display', 'Polycom Video', 'Whiteboard'],
-      image: newRoomImage.trim() || '',
+      image: cleanImg,
       description: 'ห้องประชุมที่ถูกเพิ่มใหม่โดยผู้ดูแลระบบ พร้อมใช้งาน',
     };
 
+    const prevRooms = rooms;
     const nextRooms = [...rooms, newRoom];
     onUpdateRooms(nextRooms);
     setCachedRooms(nextRooms);
-    setNewRoomName('');
-    setNewRoomLocation('');
-    setNewRoomImage('');
-    setShowAddRoomModal(false);
 
-    await saveRoom(newRoom);
+    const result = await saveRoom(newRoom);
+    setShowAddRoomModal(false);
+    if (result.success) {
+      setNewRoomName('');
+      setNewRoomLocation('');
+      setNewRoomImage('');
+      setRoomSaveNotice({
+        type: 'success',
+        text: `เพิ่ม "${newRoom.name}" เรียบร้อยแล้ว`,
+      });
+    } else {
+      onUpdateRooms(prevRooms);
+      setCachedRooms(prevRooms);
+      setRoomSaveNotice({
+        type: 'warning',
+        text: `ไม่สามารถเพิ่ม "${newRoom.name}" บน Server ได้ (${result.error || 'เกิดข้อผิดพลาด'})`,
+      });
+    }
   };
 
   // เปิด Modal แก้ไขรายละเอียดห้องประชุม (ชื่อ, สถานที่, URL รูปภาพ)
@@ -491,14 +562,24 @@ export const AdminPage: React.FC<AdminPageProps> = ({
     e.preventDefault();
     if (!editingRoom || !editRoomName.trim()) return;
 
+    const rawImg = editRoomImage.trim();
+    const cleanImg = sanitizeImageUrl(rawImg);
+    if (rawImg && !cleanImg) {
+      setRoomSaveNotice({
+        type: 'warning',
+        text: 'URL รูปภาพไม่ถูกต้อง (ต้องขึ้นต้นด้วย https://, http:// หรือ /) จึงไม่บันทึกลิงก์รูปภาพนี้',
+      });
+    }
+
     setIsSavingRoomEdit(true);
     const updatedRoom: Room = {
       ...editingRoom,
       name: editRoomName.trim(),
       location: editRoomLocation.trim(),
-      image: editRoomImage.trim(),
+      image: cleanImg,
     };
 
+    const prevRooms = rooms;
     const nextRooms = rooms.map((r) => (r.id === updatedRoom.id ? updatedRoom : r));
     onUpdateRooms(nextRooms);
     setCachedRooms(nextRooms);
@@ -513,9 +594,11 @@ export const AdminPage: React.FC<AdminPageProps> = ({
         text: `บันทึกการแก้ไข "${updatedRoom.name}" เรียบร้อยแล้ว`,
       });
     } else {
+      onUpdateRooms(prevRooms);
+      setCachedRooms(prevRooms);
       setRoomSaveNotice({
         type: 'warning',
-        text: `บันทึก "${updatedRoom.name}" บนหน้าเว็บแล้ว แต่ Server Database ยังไม่อัปเดต (${result.error})`,
+        text: `ไม่สามารถบันทึกการแก้ไข "${updatedRoom.name}" บน Server ได้ (${result.error || 'เกิดข้อผิดพลาด'})`,
       });
     }
   };
@@ -526,6 +609,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({
       return;
     }
 
+    const prevRooms = rooms;
     const nextRooms = rooms.filter((r) => r.id !== room.id);
     onUpdateRooms(nextRooms);
     setCachedRooms(nextRooms);
@@ -537,9 +621,11 @@ export const AdminPage: React.FC<AdminPageProps> = ({
         text: `ลบสถานที่ "${room.name}" ออกจากระบบเรียบร้อยแล้ว`,
       });
     } else {
+      onUpdateRooms(prevRooms);
+      setCachedRooms(prevRooms);
       setRoomSaveNotice({
         type: 'warning',
-        text: `ลบ "${room.name}" บนหน้าเว็บแล้ว แต่ Server Database ยังไม่ถูกลบ (${result.error})`,
+        text: `ไม่สามารถลบ "${room.name}" บน Server ได้ (${result.error || 'เกิดข้อผิดพลาด'})`,
       });
     }
   };
@@ -728,7 +814,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({
                   value={pagePassword}
                   onChange={(e) => {
                     setPagePassword(e.target.value);
-                    if (pageAuthError) setPageAuthError(false);
+                    if (pageAuthError) setPageAuthError('');
                   }}
                   placeholder="กรอกรหัสผ่าน..."
                   className={`w-full pl-10 pr-10 py-2.5 text-xs rounded-xl border transition-all focus:outline-none focus:ring-2 ${pageAuthError
@@ -749,7 +835,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({
               {pageAuthError && (
                 <div className="flex items-center gap-1.5 mt-2 text-rose-600 text-xs font-medium">
                   <AlertCircle className="w-3.5 h-3.5 shrink-0" />
-                  <span>รหัสผ่านไม่ถูกต้อง กรุณาลองใหม่อีกครั้ง</span>
+                  <span>{pageAuthError}</span>
                 </div>
               )}
             </div>
@@ -764,10 +850,11 @@ export const AdminPage: React.FC<AdminPageProps> = ({
               </button>
               <button
                 type="submit"
-                className="flex-1 inline-flex items-center justify-center gap-1.5 py-2.5 px-4 rounded-xl bg-orange-600 hover:bg-orange-700 text-white font-bold text-xs shadow-sm shadow-orange-600/25 active:scale-95 transition-all cursor-pointer"
+                disabled={isPageAuthenticating || !pagePassword}
+                className="flex-1 inline-flex items-center justify-center gap-1.5 py-2.5 px-4 rounded-xl bg-orange-600 hover:bg-orange-700 text-white font-bold text-xs shadow-sm shadow-orange-600/25 active:scale-95 transition-all cursor-pointer disabled:opacity-60"
               >
                 <ShieldCheck className="w-4 h-4" />
-                <span>ยืนยันรหัสผ่าน</span>
+                <span>{isPageAuthenticating ? 'กำลังตรวจสอบ...' : 'ยืนยันรหัสผ่าน'}</span>
               </button>
             </div>
           </form>
@@ -2040,9 +2127,10 @@ export const AdminPage: React.FC<AdminPageProps> = ({
                 <input
                   type="text"
                   value={apiUrl}
+                  disabled={envLocked}
                   onChange={(e) => setApiUrl(e.target.value)}
                   placeholder="https://api.your-server.com/api หรือ /api"
-                  className="flex-1 px-3.5 py-2.5 text-xs font-mono rounded-xl border border-gray-300 focus:outline-none focus:ring-2 focus:ring-orange-500 bg-white"
+                  className="flex-1 px-3.5 py-2.5 text-xs font-mono rounded-xl border border-gray-300 focus:outline-none focus:ring-2 focus:ring-orange-500 bg-white disabled:bg-gray-100 disabled:text-gray-500"
                 />
                 <button
                   type="button"
@@ -2058,11 +2146,11 @@ export const AdminPage: React.FC<AdminPageProps> = ({
                   ) : (
                     <>
                       <Check className="w-3.5 h-3.5" />
-                      <span>บันทึกและเชื่อมต่อ</span>
+                      <span>{envLocked ? 'ซิงค์ข้อมูลใหม่' : 'บันทึกและเชื่อมต่อ'}</span>
                     </>
                   )}
                 </button>
-                {apiUrl && (
+                {apiUrl && !envLocked && (
                   <button
                     type="button"
                     onClick={() => {
@@ -2078,7 +2166,9 @@ export const AdminPage: React.FC<AdminPageProps> = ({
                 )}
               </div>
               <p className="text-[11px] text-gray-500">
-                💡 สำหรับ Production แนะนำให้กำหนดค่าผ่านไฟล์ <code>.env</code> ตัวแปร <code>VITE_API_BASE_URL</code> และดูสเปค Endpoint ทั้งหมดได้ในไฟล์ <code>SERVER_DATABASE_HANDOFF.md</code>
+                {envLocked
+                  ? '🔒 URL ถูกล็อกด้วยไฟล์ .env (VITE_API_BASE_URL) เพื่อความปลอดภัย ไม่สามารถแก้ไขผ่านเบราว์เซอร์ได้'
+                  : '💡 สำหรับ Production แนะนำให้กำหนดค่าผ่านไฟล์ .env ตัวแปร VITE_API_BASE_URL เพื่อล็อกปลายทาง API'}
               </p>
             </div>
           </div>
